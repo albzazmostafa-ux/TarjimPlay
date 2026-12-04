@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#FF050B14</color>
+    <color name="accent">#FF1E90FF</color>
+    <color name="text_primary">#FFFFFFFF</color>
+    <color name="text_secondary">#FFB0C4DE</color>
+    <color name="surface">#FF0F1526</color>
+</resources>
+<!-- extra colors (append) -->

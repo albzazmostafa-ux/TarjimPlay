@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TarjimPlay</string>
+    <string name="main_title">TarjimPlay</string>
+    <string name="main_subtitle">ترجم بلاي · محسّن لـ Android TV</string>
+    <string name="main_status">الخطوة القادمة: الاتصال بـ PS5 عبر Remote Play</string>
+
+    <string name="connect_subtitle">ترجم بلاي — مترجم ألعاب PS5</string>
+    <string name="label_host_ip">عنوان PS5</string>
+    <string name="label_pin">رمز PIN</string>
+    <string name="btn_connect">اتصال بـ PS5</string>
+    <string name="btn_discover">بحث تلقائي</string>
+    <string name="btn_stop">إيقاف</string>
+    <string name="btn_back">رجوع</string>
+    <string name="status_idle">أدخل عنوان PS5 ورمز PIN</string>
+    <string name="status_connecting">جارٍ الاتصال…</string>
+    <string name="status_connected">متصل ✓</string>
+    <string name="status_pin_required">أدخل رمز PIN من شاشة PS5</string>
+    <string name="status_error">خطأ في الاتصال</string>
+    <string name="title_discover">البحث عن PS5</string>
+    <string name="hint_scanning">جارٍ البحث على الشبكة…</string>
+</resources>

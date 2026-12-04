@@ -1,0 +1,694 @@
+CLASS Lcom/metallic/chiaki/lib/ChiakiKt; extends Ljava/lang/Object; [public final]
+  FIELD private static final int CONTROLLER_TOUCHES_MAX
+  METHOD public static final short access$maxAbs(short, short)
+  METHOD private static final short maxAbs(short, short)
+CLASS Lcom/metallic/chiaki/lib/ChiakiLog$Companion; extends Ljava/lang/Object; [public final]
+  METHOD private void <init>()
+  METHOD public void <init>(d4.e)
+  METHOD public final java.lang.String formatLog(int, java.lang.String)
+CLASS Lcom/metallic/chiaki/lib/ChiakiLog$Level; extends Ljava/lang/Enum; [public final]
+  FIELD private static final W3.a $ENTRIES
+  FIELD private static final com.metallic.chiaki.lib.ChiakiLog$Level[] $VALUES
+  FIELD public static final com.metallic.chiaki.lib.ChiakiLog$Level ALL
+  FIELD public static final com.metallic.chiaki.lib.ChiakiLog$Level DEBUG
+  FIELD public static final com.metallic.chiaki.lib.ChiakiLog$Level ERROR
+  FIELD public static final com.metallic.chiaki.lib.ChiakiLog$Level INFO
+  FIELD public static final com.metallic.chiaki.lib.ChiakiLog$Level VERBOSE
+  FIELD public static final com.metallic.chiaki.lib.ChiakiLog$Level WARNING
+  FIELD private final int value
+  METHOD private static final com.metallic.chiaki.lib.ChiakiLog$Level[] $values()
+  METHOD static void <clinit>()
+  METHOD private void <init>(java.lang.String, int, int)
+  METHOD public static W3.a getEntries()
+  METHOD public static com.metallic.chiaki.lib.ChiakiLog$Level valueOf(java.lang.String)
+  METHOD public static com.metallic.chiaki.lib.ChiakiLog$Level[] values()
+  METHOD public final int getValue()
+CLASS Lcom/metallic/chiaki/lib/ChiakiLog; extends Ljava/lang/Object; [public final]
+  FIELD public static final int $stable
+  FIELD public static final com.metallic.chiaki.lib.ChiakiLog$Companion Companion
+  FIELD private final c4.e callback
+  FIELD private final int levelMask
+  METHOD static void <clinit>()
+  METHOD public void <init>(int, c4.e)
+  METHOD private final void log(int, java.lang.String)
+  METHOD public final void d(java.lang.String)
+  METHOD public final void e(java.lang.String)
+  METHOD public final c4.e getCallback()
+  METHOD public final int getLevelMask()
+  METHOD public final void i(java.lang.String)
+  METHOD public final void v(java.lang.String)
+  METHOD public final void w(java.lang.String)
+CLASS Lcom/metallic/chiaki/lib/ChiakiNative$Companion; extends Ljava/lang/Object; [public final]
+  METHOD private void <init>()
+  METHOD public void <init>(d4.e)
+  METHOD public final void discoveryServiceCreate(com.metallic.chiaki.lib.ChiakiNative$CreateResult, com.metallic.chiaki.lib.DiscoveryServiceOptions, com.metallic.chiaki.lib.DiscoveryService)
+  METHOD public final void discoveryServiceFree(long)
+  METHOD public final void discoveryServiceWakeup(long, java.lang.String, long, boolean)
+  METHOD public final java.lang.String errorCodeToString(int)
+  METHOD public final boolean quitReasonIsError(int)
+  METHOD public final java.lang.String quitReasonToString(int)
+  METHOD public final void registFree(long)
+  METHOD public final void registStart(com.metallic.chiaki.lib.ChiakiNative$CreateResult, com.metallic.chiaki.lib.RegistInfo, com.metallic.chiaki.lib.ChiakiLog, com.metallic.chiaki.lib.Regist)
+  METHOD public final void registStop(long)
+  METHOD public final void sessionCreate(com.metallic.chiaki.lib.ChiakiNative$CreateResult, com.metallic.chiaki.lib.ConnectInfo, java.lang.String, boolean, com.metallic.chiaki.lib.Session)
+  METHOD public final void sessionFree(long)
+  METHOD public final int sessionJoin(long)
+  METHOD public final void sessionSetControllerState(long, com.metallic.chiaki.lib.ControllerState)
+  METHOD public final void sessionSetLoginPin(long, java.lang.String)
+  METHOD public final void sessionSetSurface(long, android.view.Surface)
+  METHOD public final int sessionStart(long)
+  METHOD public final int sessionStop(long)
+  METHOD public final com.metallic.chiaki.lib.ConnectVideoProfile videoProfilePreset(int, int, com.metallic.chiaki.lib.Codec)
+CLASS Lcom/metallic/chiaki/lib/ChiakiNative$CreateResult; extends Ljava/lang/Object; [public final]
+  FIELD public static final int $stable
+  FIELD private int errorCode
+  FIELD private long ptr
+  METHOD public void <init>(int, long)
+  METHOD public static com.metallic.chiaki.lib.ChiakiNative$CreateResult copy$default(com.metallic.chiaki.lib.ChiakiNative$CreateResult, int, long, int, java.lang.Object)
+  METHOD public final int component1()
+  METHOD public final long component2()
+  METHOD public final com.metallic.chiaki.lib.ChiakiNative$CreateResult copy(int, long)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final int getErrorCode()
+  METHOD public final long getPtr()
+  METHOD public int hashCode()
+  METHOD public final void setErrorCode(int)
+  METHOD public final void setPtr(long)
+  METHOD public java.lang.String toString()
+CLASS Lcom/metallic/chiaki/lib/ChiakiNative; extends Ljava/lang/Object; [final]
+  FIELD public static final com.metallic.chiaki.lib.ChiakiNative$Companion Companion
+  METHOD static void <clinit>()
+  METHOD public void <init>()
+  METHOD public static final native void discoveryServiceCreate(com.metallic.chiaki.lib.ChiakiNative$CreateResult, com.metallic.chiaki.lib.DiscoveryServiceOptions, com.metallic.chiaki.lib.DiscoveryService)
+  METHOD public static final native void discoveryServiceFree(long)
+  METHOD public static final native void discoveryServiceWakeup(long, java.lang.String, long, boolean)
+  METHOD public static final native java.lang.String errorCodeToString(int)
+  METHOD public static final native boolean quitReasonIsError(int)
+  METHOD public static final native java.lang.String quitReasonToString(int)
+  METHOD public static final native void registFree(long)
+  METHOD public static final native void registStart(com.metallic.chiaki.lib.ChiakiNative$CreateResult, com.metallic.chiaki.lib.RegistInfo, com.metallic.chiaki.lib.ChiakiLog, com.metallic.chiaki.lib.Regist)
+  METHOD public static final native void registStop(long)
+  METHOD public static final native void sessionCreate(com.metallic.chiaki.lib.ChiakiNative$CreateResult, com.metallic.chiaki.lib.ConnectInfo, java.lang.String, boolean, com.metallic.chiaki.lib.Session)
+  METHOD public static final native void sessionFree(long)
+  METHOD public static final native int sessionJoin(long)
+  METHOD public static final native void sessionSetControllerState(long, com.metallic.chiaki.lib.ControllerState)
+  METHOD public static final native void sessionSetLoginPin(long, java.lang.String)
+  METHOD public static final native void sessionSetSurface(long, android.view.Surface)
+  METHOD public static final native int sessionStart(long)
+  METHOD public static final native int sessionStop(long)
+  METHOD public static final native com.metallic.chiaki.lib.ConnectVideoProfile videoProfilePreset(int, int, com.metallic.chiaki.lib.Codec)
+CLASS Lcom/metallic/chiaki/lib/Codec; extends Ljava/lang/Enum; [public final]
+  FIELD private static final W3.a $ENTRIES
+  FIELD private static final com.metallic.chiaki.lib.Codec[] $VALUES
+  FIELD public static final com.metallic.chiaki.lib.Codec CODEC_H264
+  FIELD public static final com.metallic.chiaki.lib.Codec CODEC_H265
+  FIELD public static final com.metallic.chiaki.lib.Codec CODEC_H265_HDR
+  FIELD private final int value
+  METHOD private static final com.metallic.chiaki.lib.Codec[] $values()
+  METHOD static void <clinit>()
+  METHOD private void <init>(java.lang.String, int, int)
+  METHOD public static W3.a getEntries()
+  METHOD public static com.metallic.chiaki.lib.Codec valueOf(java.lang.String)
+  METHOD public static com.metallic.chiaki.lib.Codec[] values()
+  METHOD public final int getValue()
+CLASS Lcom/metallic/chiaki/lib/ConnectInfo$Creator; extends Ljava/lang/Object; [public final]
+  METHOD public void <init>()
+  METHOD public final com.metallic.chiaki.lib.ConnectInfo createFromParcel(android.os.Parcel)
+  METHOD public java.lang.Object createFromParcel(android.os.Parcel)
+  METHOD public final com.metallic.chiaki.lib.ConnectInfo[] newArray(int)
+  METHOD public java.lang.Object[] newArray(int)
+CLASS Lcom/metallic/chiaki/lib/ConnectInfo; extends Ljava/lang/Object; [public final]
+  FIELD public static final int $stable
+  FIELD public static final android.os.Parcelable$Creator CREATOR
+  FIELD private final java.lang.String host
+  FIELD private final byte[] morning
+  FIELD private final boolean ps5
+  FIELD private final byte[] registKey
+  FIELD private final com.metallic.chiaki.lib.ConnectVideoProfile videoProfile
+  METHOD static void <clinit>()
+  METHOD public void <init>(boolean, java.lang.String, byte[], byte[], com.metallic.chiaki.lib.ConnectVideoProfile)
+  METHOD public static com.metallic.chiaki.lib.ConnectInfo copy$default(com.metallic.chiaki.lib.ConnectInfo, boolean, java.lang.String, byte[], byte[], com.metallic.chiaki.lib.ConnectVideoProfile, int, java.lang.Object)
+  METHOD public final boolean component1()
+  METHOD public final java.lang.String component2()
+  METHOD public final byte[] component3()
+  METHOD public final byte[] component4()
+  METHOD public final com.metallic.chiaki.lib.ConnectVideoProfile component5()
+  METHOD public final com.metallic.chiaki.lib.ConnectInfo copy(boolean, java.lang.String, byte[], byte[], com.metallic.chiaki.lib.ConnectVideoProfile)
+  METHOD public final int describeContents()
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final java.lang.String getHost()
+  METHOD public final byte[] getMorning()
+  METHOD public final boolean getPs5()
+  METHOD public final byte[] getRegistKey()
+  METHOD public final com.metallic.chiaki.lib.ConnectVideoProfile getVideoProfile()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  METHOD public final void writeToParcel(android.os.Parcel, int)
+CLASS Lcom/metallic/chiaki/lib/ConnectVideoProfile$Companion; extends Ljava/lang/Object; [public final]
+  METHOD private void <init>()
+  METHOD public void <init>(d4.e)
+  METHOD public final com.metallic.chiaki.lib.ConnectVideoProfile preset(com.metallic.chiaki.lib.VideoResolutionPreset, com.metallic.chiaki.lib.VideoFPSPreset, com.metallic.chiaki.lib.Codec)
+CLASS Lcom/metallic/chiaki/lib/ConnectVideoProfile$Creator; extends Ljava/lang/Object; [public final]
+  METHOD public void <init>()
+  METHOD public final com.metallic.chiaki.lib.ConnectVideoProfile createFromParcel(android.os.Parcel)
+  METHOD public java.lang.Object createFromParcel(android.os.Parcel)
+  METHOD public final com.metallic.chiaki.lib.ConnectVideoProfile[] newArray(int)
+  METHOD public java.lang.Object[] newArray(int)
+CLASS Lcom/metallic/chiaki/lib/ConnectVideoProfile; extends Ljava/lang/Object; [public final]
+  FIELD public static final int $stable
+  FIELD public static final android.os.Parcelable$Creator CREATOR
+  FIELD public static final com.metallic.chiaki.lib.ConnectVideoProfile$Companion Companion
+  FIELD private final int bitrate
+  FIELD private final com.metallic.chiaki.lib.Codec codec
+  FIELD private final int height
+  FIELD private final int maxFPS
+  FIELD private final int width
+  METHOD static void <clinit>()
+  METHOD public void <init>(int, int, int, int, com.metallic.chiaki.lib.Codec)
+  METHOD public static com.metallic.chiaki.lib.ConnectVideoProfile copy$default(com.metallic.chiaki.lib.ConnectVideoProfile, int, int, int, int, com.metallic.chiaki.lib.Codec, int, java.lang.Object)
+  METHOD public final int component1()
+  METHOD public final int component2()
+  METHOD public final int component3()
+  METHOD public final int component4()
+  METHOD public final com.metallic.chiaki.lib.Codec component5()
+  METHOD public final com.metallic.chiaki.lib.ConnectVideoProfile copy(int, int, int, int, com.metallic.chiaki.lib.Codec)
+  METHOD public final int describeContents()
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final int getBitrate()
+  METHOD public final com.metallic.chiaki.lib.Codec getCodec()
+  METHOD public final int getHeight()
+  METHOD public final int getMaxFPS()
+  METHOD public final int getWidth()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  METHOD public final void writeToParcel(android.os.Parcel, int)
+CLASS Lcom/metallic/chiaki/lib/Event; extends Ljava/lang/Object; [public abstract]
+  FIELD public static final int $stable
+  METHOD private void <init>()
+  METHOD public void <init>(d4.e)
+CLASS Lcom/metallic/chiaki/lib/ConnectedEvent; extends Lcom/metallic/chiaki/lib/Event; [public final]
+  FIELD public static final int $stable
+  FIELD public static final com.metallic.chiaki.lib.ConnectedEvent INSTANCE
+  METHOD static void <clinit>()
+  METHOD private void <init>()
+CLASS Lcom/metallic/chiaki/lib/ControllerState$Companion; extends Ljava/lang/Object; [public final]
+  METHOD private void <init>()
+  METHOD public void <init>(d4.e)
+  METHOD public final int getBUTTON_BOX-pVg5ArA()
+  METHOD public final int getBUTTON_CROSS-pVg5ArA()
+  METHOD public final int getBUTTON_DPAD_DOWN-pVg5ArA()
+  METHOD public final int getBUTTON_DPAD_LEFT-pVg5ArA()
+  METHOD public final int getBUTTON_DPAD_RIGHT-pVg5ArA()
+  METHOD public final int getBUTTON_DPAD_UP-pVg5ArA()
+  METHOD public final int getBUTTON_L1-pVg5ArA()
+  METHOD public final int getBUTTON_L3-pVg5ArA()
+  METHOD public final int getBUTTON_MOON-pVg5ArA()
+  METHOD public final int getBUTTON_OPTIONS-pVg5ArA()
+  METHOD public final int getBUTTON_PS-pVg5ArA()
+  METHOD public final int getBUTTON_PYRAMID-pVg5ArA()
+  METHOD public final int getBUTTON_R1-pVg5ArA()
+  METHOD public final int getBUTTON_R3-pVg5ArA()
+  METHOD public final int getBUTTON_SHARE-pVg5ArA()
+  METHOD public final int getBUTTON_TOUCHPAD-pVg5ArA()
+  METHOD public final short getTOUCHPAD_HEIGHT-Mh2AYeg()
+  METHOD public final short getTOUCHPAD_WIDTH-Mh2AYeg()
+CLASS Lcom/metallic/chiaki/lib/ControllerState; extends Ljava/lang/Object; [public final]
+  FIELD public static final int $stable
+  FIELD private static final int BUTTON_BOX
+  FIELD private static final int BUTTON_CROSS
+  FIELD private static final int BUTTON_DPAD_DOWN
+  FIELD private static final int BUTTON_DPAD_LEFT
+  FIELD private static final int BUTTON_DPAD_RIGHT
+  FIELD private static final int BUTTON_DPAD_UP
+  FIELD private static final int BUTTON_L1
+  FIELD private static final int BUTTON_L3
+  FIELD private static final int BUTTON_MOON
+  FIELD private static final int BUTTON_OPTIONS
+  FIELD private static final int BUTTON_PS
+  FIELD private static final int BUTTON_PYRAMID
+  FIELD private static final int BUTTON_R1
+  FIELD private static final int BUTTON_R3
+  FIELD private static final int BUTTON_SHARE
+  FIELD private static final int BUTTON_TOUCHPAD
+  FIELD public static final com.metallic.chiaki.lib.ControllerState$Companion Companion
+  FIELD private static final short TOUCHPAD_HEIGHT
+  FIELD private static final short TOUCHPAD_WIDTH
+  FIELD private float accelX
+  FIELD private float accelY
+  FIELD private float accelZ
+  FIELD private int buttons
+  FIELD private float gyroX
+  FIELD private float gyroY
+  FIELD private float gyroZ
+  FIELD private byte l2State
+  FIELD private short leftX
+  FIELD private short leftY
+  FIELD private float orientW
+  FIELD private float orientX
+  FIELD private float orientY
+  FIELD private float orientZ
+  FIELD private byte r2State
+  FIELD private short rightX
+  FIELD private short rightY
+  FIELD private byte touchIdNext
+  FIELD private com.metallic.chiaki.lib.ControllerTouch[] touches
+  METHOD static void <clinit>()
+  METHOD private void <init>(int, byte, byte, short, short, short, short, byte, com.metallic.chiaki.lib.ControllerTouch[], float, float, float, float, float, float, float, float, float, float)
+  METHOD public void <init>(int, byte, byte, short, short, short, short, byte, com.metallic.chiaki.lib.ControllerTouch[], float, float, float, float, float, float, float, float, float, float, int, d4.e)
+  METHOD public void <init>(int, byte, byte, short, short, short, short, byte, com.metallic.chiaki.lib.ControllerTouch[], float, float, float, float, float, float, float, float, float, float, d4.e)
+  METHOD public static final int access$getBUTTON_BOX$cp()
+  METHOD public static final int access$getBUTTON_CROSS$cp()
+  METHOD public static final int access$getBUTTON_DPAD_DOWN$cp()
+  METHOD public static final int access$getBUTTON_DPAD_LEFT$cp()
+  METHOD public static final int access$getBUTTON_DPAD_RIGHT$cp()
+  METHOD public static final int access$getBUTTON_DPAD_UP$cp()
+  METHOD public static final int access$getBUTTON_L1$cp()
+  METHOD public static final int access$getBUTTON_L3$cp()
+  METHOD public static final int access$getBUTTON_MOON$cp()
+  METHOD public static final int access$getBUTTON_OPTIONS$cp()
+  METHOD public static final int access$getBUTTON_PS$cp()
+  METHOD public static final int access$getBUTTON_PYRAMID$cp()
+  METHOD public static final int access$getBUTTON_R1$cp()
+  METHOD public static final int access$getBUTTON_R3$cp()
+  METHOD public static final int access$getBUTTON_SHARE$cp()
+  METHOD public static final int access$getBUTTON_TOUCHPAD$cp()
+  METHOD public static final short access$getTOUCHPAD_HEIGHT$cp()
+  METHOD public static final short access$getTOUCHPAD_WIDTH$cp()
+  METHOD private final byte component8-w2LRezQ()
+  METHOD public static com.metallic.chiaki.lib.ControllerState copy-fhtWHIQ$default(com.metallic.chiaki.lib.ControllerState, int, byte, byte, short, short, short, short, byte, com.metallic.chiaki.lib.ControllerTouch[], float, float, float, float, float, float, float, float, float, float, int, java.lang.Object)
+  METHOD public final int component1-pVg5ArA()
+  METHOD public final float component10()
+  METHOD public final float component11()
+  METHOD public final float component12()
+  METHOD public final float component13()
+  METHOD public final float component14()
+  METHOD public final float component15()
+  METHOD public final float component16()
+  METHOD public final float component17()
+  METHOD public final float component18()
+  METHOD public final float component19()
+  METHOD public final byte component2-w2LRezQ()
+  METHOD public final byte component3-w2LRezQ()
+  METHOD public final short component4()
+  METHOD public final short component5()
+  METHOD public final short component6()
+  METHOD public final short component7()
+  METHOD public final com.metallic.chiaki.lib.ControllerTouch[] component9()
+  METHOD public final com.metallic.chiaki.lib.ControllerState copy-fhtWHIQ(int, byte, byte, short, short, short, short, byte, com.metallic.chiaki.lib.ControllerTouch[], float, float, float, float, float, float, float, float, float, float)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final float getAccelX()
+  METHOD public final float getAccelY()
+  METHOD public final float getAccelZ()
+  METHOD public final int getButtons-pVg5ArA()
+  METHOD public final float getGyroX()
+  METHOD public final float getGyroY()
+  METHOD public final float getGyroZ()
+  METHOD public final byte getL2State-w2LRezQ()
+  METHOD public final short getLeftX()
+  METHOD public final short getLeftY()
+  METHOD public final float getOrientW()
+  METHOD public final float getOrientX()
+  METHOD public final float getOrientY()
+  METHOD public final float getOrientZ()
+  METHOD public final byte getR2State-w2LRezQ()
+  METHOD public final short getRightX()
+  METHOD public final short getRightY()
+  METHOD public final com.metallic.chiaki.lib.ControllerTouch[] getTouches()
+  METHOD public int hashCode()
+  METHOD public final com.metallic.chiaki.lib.ControllerState or(com.metallic.chiaki.lib.ControllerState)
+  METHOD public final void setAccelX(float)
+  METHOD public final void setAccelY(float)
+  METHOD public final void setAccelZ(float)
+  METHOD public final void setButtons-WZ4Q5Ns(int)
+  METHOD public final void setGyroX(float)
+  METHOD public final void setGyroY(float)
+  METHOD public final void setGyroZ(float)
+  METHOD public final void setL2State-7apg3OU(byte)
+  METHOD public final void setLeftX(short)
+  METHOD public final void setLeftY(short)
+  METHOD public final void setOrientW(float)
+  METHOD public final void setOrientX(float)
+  METHOD public final void setOrientY(float)
+  METHOD public final void setOrientZ(float)
+  METHOD public final void setR2State-7apg3OU(byte)
+  METHOD public final void setRightX(short)
+  METHOD public final void setRightY(short)
+  METHOD public final boolean setTouchPos-VmMimTE(byte, short, short)
+  METHOD public final void setTouches(com.metallic.chiaki.lib.ControllerTouch[])
+  METHOD public final P3.n startTouch-Gkgc7pQ(short, short)
+  METHOD public final void stopTouch-7apg3OU(byte)
+  METHOD public java.lang.String toString()
+CLASS Lcom/metallic/chiaki/lib/ControllerTouch; extends Ljava/lang/Object; [public final]
+  FIELD public static final int $stable
+  FIELD private byte id
+  FIELD private short x
+  FIELD private short y
+  METHOD private void <init>(short, short, byte)
+  METHOD public void <init>(short, short, byte, int, d4.e)
+  METHOD public void <init>(short, short, byte, d4.e)
+  METHOD public static com.metallic.chiaki.lib.ControllerTouch copy-Y_-6-A0$default(com.metallic.chiaki.lib.ControllerTouch, short, short, byte, int, java.lang.Object)
+  METHOD public final short component1-Mh2AYeg()
+  METHOD public final short component2-Mh2AYeg()
+  METHOD public final byte component3()
+  METHOD public final com.metallic.chiaki.lib.ControllerTouch copy-Y_-6-A0(short, short, byte)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final byte getId()
+  METHOD public final short getX-Mh2AYeg()
+  METHOD public final short getY-Mh2AYeg()
+  METHOD public int hashCode()
+  METHOD public final void setId(byte)
+  METHOD public final void setX-xj2QHRw(short)
+  METHOD public final void setY-xj2QHRw(short)
+  METHOD public java.lang.String toString()
+CLASS Lcom/metallic/chiaki/lib/CreateError; extends Ljava/lang/Exception; [public final]
+  FIELD public static final int $stable
+  FIELD private final com.metallic.chiaki.lib.ErrorCode errorCode
+  METHOD public void <init>(com.metallic.chiaki.lib.ErrorCode)
+  METHOD public final com.metallic.chiaki.lib.ErrorCode getErrorCode()
+CLASS Lcom/metallic/chiaki/lib/DiscoveryHost$State; extends Ljava/lang/Enum; [public final]
+  FIELD private static final W3.a $ENTRIES
+  FIELD private static final com.metallic.chiaki.lib.DiscoveryHost$State[] $VALUES
+  FIELD public static final com.metallic.chiaki.lib.DiscoveryHost$State READY
+  FIELD public static final com.metallic.chiaki.lib.DiscoveryHost$State STANDBY
+  FIELD public static final com.metallic.chiaki.lib.DiscoveryHost$State UNKNOWN
+  METHOD private static final com.metallic.chiaki.lib.DiscoveryHost$State[] $values()
+  METHOD static void <clinit>()
+  METHOD private void <init>(java.lang.String, int)
+  METHOD public static W3.a getEntries()
+  METHOD public static com.metallic.chiaki.lib.DiscoveryHost$State valueOf(java.lang.String)
+  METHOD public static com.metallic.chiaki.lib.DiscoveryHost$State[] values()
+CLASS Lcom/metallic/chiaki/lib/DiscoveryHost; extends Ljava/lang/Object; [public final]
+  FIELD public static final int $stable
+  FIELD private final java.lang.String deviceDiscoveryProtocolVersion
+  FIELD private final java.lang.String hostAddr
+  FIELD private final java.lang.String hostId
+  FIELD private final java.lang.String hostName
+  FIELD private final short hostRequestPort
+  FIELD private final java.lang.String hostType
+  FIELD private final java.lang.String runningAppName
+  FIELD private final java.lang.String runningAppTitleid
+  FIELD private final com.metallic.chiaki.lib.DiscoveryHost$State state
+  FIELD private final java.lang.String systemVersion
+  METHOD private void <init>(com.metallic.chiaki.lib.DiscoveryHost$State, short, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String)
+  METHOD public void <init>(com.metallic.chiaki.lib.DiscoveryHost$State, short, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, d4.e)
+  METHOD public static com.metallic.chiaki.lib.DiscoveryHost copy-2hDo9pU$default(com.metallic.chiaki.lib.DiscoveryHost, com.metallic.chiaki.lib.DiscoveryHost$State, short, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, int, java.lang.Object)
+  METHOD public final com.metallic.chiaki.lib.DiscoveryHost$State component1()
+  METHOD public final java.lang.String component10()
+  METHOD public final short component2-Mh2AYeg()
+  METHOD public final java.lang.String component3()
+  METHOD public final java.lang.String component4()
+  METHOD public final java.lang.String component5()
+  METHOD public final java.lang.String component6()
+  METHOD public final java.lang.String component7()
+  METHOD public final java.lang.String component8()
+  METHOD public final java.lang.String component9()
+  METHOD public final com.metallic.chiaki.lib.DiscoveryHost copy-2hDo9pU(com.metallic.chiaki.lib.DiscoveryHost$State, short, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final java.lang.String getDeviceDiscoveryProtocolVersion()
+  METHOD public final java.lang.String getHostAddr()
+  METHOD public final java.lang.String getHostId()
+  METHOD public final java.lang.String getHostName()
+  METHOD public final short getHostRequestPort-Mh2AYeg()
+  METHOD public final java.lang.String getHostType()
+  METHOD public final java.lang.String getRunningAppName()
+  METHOD public final java.lang.String getRunningAppTitleid()
+  METHOD public final com.metallic.chiaki.lib.DiscoveryHost$State getState()
+  METHOD public final java.lang.String getSystemVersion()
+  METHOD public int hashCode()
+  METHOD public final boolean isPS5()
+  METHOD public java.lang.String toString()
+CLASS Lcom/metallic/chiaki/lib/DiscoveryService$Companion; extends Ljava/lang/Object; [public final]
+  METHOD private void <init>()
+  METHOD public void <init>(d4.e)
+  METHOD public final void wakeup-HFZJxNs(com.metallic.chiaki.lib.DiscoveryService, java.lang.String, long, boolean)
+CLASS Lcom/metallic/chiaki/lib/DiscoveryService; extends Ljava/lang/Object; [public final]
+  FIELD public static final int $stable
+  FIELD public static final com.metallic.chiaki.lib.DiscoveryService$Companion Companion
+  FIELD private final c4.c callback
+  FIELD private long nativePtr
+  METHOD static void <clinit>()
+  METHOD public void <init>(com.metallic.chiaki.lib.DiscoveryServiceOptions, c4.c)
+  METHOD public static final long access$getNativePtr$p(com.metallic.chiaki.lib.DiscoveryService)
+  METHOD private final void hostsUpdated(com.metallic.chiaki.lib.DiscoveryHost[])
+  METHOD public final void dispose()
+  METHOD public final c4.c getCallback()
+CLASS Lcom/metallic/chiaki/lib/DiscoveryServiceOptions; extends Ljava/lang/Object; [public final]
+  FIELD public static final int $stable
+  FIELD private final long hostDropPings
+  FIELD private final long hostsMax
+  FIELD private final long pingMs
+  FIELD private final java.net.InetSocketAddress sendAddr
+  METHOD private void <init>(long, long, long, java.net.InetSocketAddress)
+  METHOD public void <init>(long, long, long, java.net.InetSocketAddress, d4.e)
+  METHOD public static com.metallic.chiaki.lib.DiscoveryServiceOptions copy-UawffYk$default(com.metallic.chiaki.lib.DiscoveryServiceOptions, long, long, long, java.net.InetSocketAddress, int, java.lang.Object)
+  METHOD public final long component1-s-VKNKU()
+  METHOD public final long component2-s-VKNKU()
+  METHOD public final long component3-s-VKNKU()
+  METHOD public final java.net.InetSocketAddress component4()
+  METHOD public final com.metallic.chiaki.lib.DiscoveryServiceOptions copy-UawffYk(long, long, long, java.net.InetSocketAddress)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final long getHostDropPings-s-VKNKU()
+  METHOD public final long getHostsMax-s-VKNKU()
+  METHOD public final long getPingMs-s-VKNKU()
+  METHOD public final java.net.InetSocketAddress getSendAddr()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+CLASS Lcom/metallic/chiaki/lib/ErrorCode; extends Ljava/lang/Object; [public final]
+  FIELD public static final int $stable
+  FIELD private boolean isSuccess
+  FIELD private final int value
+  METHOD public void <init>(int)
+  METHOD public final int getValue()
+  METHOD public final boolean isSuccess()
+  METHOD public final void setSuccess(boolean)
+  METHOD public java.lang.String toString()
+CLASS Lcom/metallic/chiaki/lib/LoginPinRequestEvent; extends Lcom/metallic/chiaki/lib/Event; [public final]
+  FIELD public static final int $stable
+  FIELD private final boolean pinIncorrect
+  METHOD public void <init>(boolean)
+  METHOD public static com.metallic.chiaki.lib.LoginPinRequestEvent copy$default(com.metallic.chiaki.lib.LoginPinRequestEvent, boolean, int, java.lang.Object)
+  METHOD public final boolean component1()
+  METHOD public final com.metallic.chiaki.lib.LoginPinRequestEvent copy(boolean)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final boolean getPinIncorrect()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+CLASS Lcom/metallic/chiaki/lib/QuitEvent; extends Lcom/metallic/chiaki/lib/Event; [public final]
+  FIELD public static final int $stable
+  FIELD private final com.metallic.chiaki.lib.QuitReason reason
+  FIELD private final java.lang.String reasonString
+  METHOD public void <init>(com.metallic.chiaki.lib.QuitReason, java.lang.String)
+  METHOD public static com.metallic.chiaki.lib.QuitEvent copy$default(com.metallic.chiaki.lib.QuitEvent, com.metallic.chiaki.lib.QuitReason, java.lang.String, int, java.lang.Object)
+  METHOD public final com.metallic.chiaki.lib.QuitReason component1()
+  METHOD public final java.lang.String component2()
+  METHOD public final com.metallic.chiaki.lib.QuitEvent copy(com.metallic.chiaki.lib.QuitReason, java.lang.String)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final com.metallic.chiaki.lib.QuitReason getReason()
+  METHOD public final java.lang.String getReasonString()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+CLASS Lcom/metallic/chiaki/lib/QuitReason; extends Ljava/lang/Object; [public final]
+  FIELD public static final int $stable
+  FIELD private final boolean isError
+  FIELD private final int value
+  METHOD public void <init>(int)
+  METHOD public final int getValue()
+  METHOD public final boolean isError()
+  METHOD public java.lang.String toString()
+CLASS Lcom/metallic/chiaki/lib/Regist; extends Ljava/lang/Object; [public final]
+  FIELD public static final int $stable
+  FIELD private final c4.c callback
+  FIELD private long nativePtr
+  METHOD public void <init>(com.metallic.chiaki.lib.RegistInfo, com.metallic.chiaki.lib.ChiakiLog, c4.c)
+  METHOD private final void event(com.metallic.chiaki.lib.RegistEvent)
+  METHOD public final void dispose()
+  METHOD public final c4.c getCallback()
+  METHOD public final void stop()
+CLASS Lcom/metallic/chiaki/lib/RegistEvent; extends Ljava/lang/Object; [public abstract]
+  FIELD public static final int $stable
+  METHOD private void <init>()
+  METHOD public void <init>(d4.e)
+CLASS Lcom/metallic/chiaki/lib/RegistEventCanceled; extends Lcom/metallic/chiaki/lib/RegistEvent; [public final]
+  FIELD public static final int $stable
+  FIELD public static final com.metallic.chiaki.lib.RegistEventCanceled INSTANCE
+  METHOD static void <clinit>()
+  METHOD private void <init>()
+CLASS Lcom/metallic/chiaki/lib/RegistEventFailed; extends Lcom/metallic/chiaki/lib/RegistEvent; [public final]
+  FIELD public static final int $stable
+  FIELD public static final com.metallic.chiaki.lib.RegistEventFailed INSTANCE
+  METHOD static void <clinit>()
+  METHOD private void <init>()
+CLASS Lcom/metallic/chiaki/lib/RegistEventSuccess; extends Lcom/metallic/chiaki/lib/RegistEvent; [public final]
+  FIELD public static final int $stable
+  FIELD private final com.metallic.chiaki.lib.RegistHost host
+  METHOD public void <init>(com.metallic.chiaki.lib.RegistHost)
+  METHOD public final com.metallic.chiaki.lib.RegistHost getHost()
+CLASS Lcom/metallic/chiaki/lib/RegistHost; extends Ljava/lang/Object; [public final]
+  FIELD public static final int $stable
+  FIELD private final java.lang.String apBssid
+  FIELD private final java.lang.String apKey
+  FIELD private final java.lang.String apName
+  FIELD private final java.lang.String apSsid
+  FIELD private final byte[] rpKey
+  FIELD private final int rpKeyType
+  FIELD private final byte[] rpRegistKey
+  FIELD private final byte[] serverMac
+  FIELD private final java.lang.String serverNickname
+  FIELD private final com.metallic.chiaki.lib.Target target
+  METHOD private void <init>(com.metallic.chiaki.lib.Target, java.lang.String, java.lang.String, java.lang.String, java.lang.String, byte[], java.lang.String, byte[], int, byte[])
+  METHOD public void <init>(com.metallic.chiaki.lib.Target, java.lang.String, java.lang.String, java.lang.String, java.lang.String, byte[], java.lang.String, byte[], int, byte[], d4.e)
+  METHOD public static com.metallic.chiaki.lib.RegistHost copy-OSbMTLU$default(com.metallic.chiaki.lib.RegistHost, com.metallic.chiaki.lib.Target, java.lang.String, java.lang.String, java.lang.String, java.lang.String, byte[], java.lang.String, byte[], int, byte[], int, java.lang.Object)
+  METHOD public final com.metallic.chiaki.lib.Target component1()
+  METHOD public final byte[] component10()
+  METHOD public final java.lang.String component2()
+  METHOD public final java.lang.String component3()
+  METHOD public final java.lang.String component4()
+  METHOD public final java.lang.String component5()
+  METHOD public final byte[] component6()
+  METHOD public final java.lang.String component7()
+  METHOD public final byte[] component8()
+  METHOD public final int component9-pVg5ArA()
+  METHOD public final com.metallic.chiaki.lib.RegistHost copy-OSbMTLU(com.metallic.chiaki.lib.Target, java.lang.String, java.lang.String, java.lang.String, java.lang.String, byte[], java.lang.String, byte[], int, byte[])
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final java.lang.String getApBssid()
+  METHOD public final java.lang.String getApKey()
+  METHOD public final java.lang.String getApName()
+  METHOD public final java.lang.String getApSsid()
+  METHOD public final byte[] getRpKey()
+  METHOD public final int getRpKeyType-pVg5ArA()
+  METHOD public final byte[] getRpRegistKey()
+  METHOD public final byte[] getServerMac()
+  METHOD public final java.lang.String getServerNickname()
+  METHOD public final com.metallic.chiaki.lib.Target getTarget()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+CLASS Lcom/metallic/chiaki/lib/RegistInfo$Companion; extends Ljava/lang/Object; [public final]
+  METHOD private void <init>()
+  METHOD public void <init>(d4.e)
+CLASS Lcom/metallic/chiaki/lib/RegistInfo$Creator; extends Ljava/lang/Object; [public final]
+  METHOD public void <init>()
+  METHOD public final com.metallic.chiaki.lib.RegistInfo createFromParcel(android.os.Parcel)
+  METHOD public java.lang.Object createFromParcel(android.os.Parcel)
+  METHOD public final com.metallic.chiaki.lib.RegistInfo[] newArray(int)
+  METHOD public java.lang.Object[] newArray(int)
+CLASS Lcom/metallic/chiaki/lib/RegistInfo; extends Ljava/lang/Object; [public final]
+  FIELD public static final int $stable
+  FIELD public static final int ACCOUNT_ID_SIZE
+  FIELD public static final android.os.Parcelable$Creator CREATOR
+  FIELD public static final com.metallic.chiaki.lib.RegistInfo$Companion Companion
+  FIELD private final boolean broadcast
+  FIELD private final java.lang.String host
+  FIELD private final int pin
+  FIELD private final byte[] psnAccountId
+  FIELD private final java.lang.String psnOnlineId
+  FIELD private final com.metallic.chiaki.lib.Target target
+  METHOD static void <clinit>()
+  METHOD public void <init>(com.metallic.chiaki.lib.Target, java.lang.String, boolean, java.lang.String, byte[], int)
+  METHOD public static com.metallic.chiaki.lib.RegistInfo copy$default(com.metallic.chiaki.lib.RegistInfo, com.metallic.chiaki.lib.Target, java.lang.String, boolean, java.lang.String, byte[], int, int, java.lang.Object)
+  METHOD public final com.metallic.chiaki.lib.Target component1()
+  METHOD public final java.lang.String component2()
+  METHOD public final boolean component3()
+  METHOD public final java.lang.String component4()
+  METHOD public final byte[] component5()
+  METHOD public final int component6()
+  METHOD public final com.metallic.chiaki.lib.RegistInfo copy(com.metallic.chiaki.lib.Target, java.lang.String, boolean, java.lang.String, byte[], int)
+  METHOD public final int describeContents()
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final boolean getBroadcast()
+  METHOD public final java.lang.String getHost()
+  METHOD public final int getPin()
+  METHOD public final byte[] getPsnAccountId()
+  METHOD public final java.lang.String getPsnOnlineId()
+  METHOD public final com.metallic.chiaki.lib.Target getTarget()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  METHOD public final void writeToParcel(android.os.Parcel, int)
+CLASS Lcom/metallic/chiaki/lib/RumbleEvent; extends Lcom/metallic/chiaki/lib/Event; [public final]
+  FIELD public static final int $stable
+  FIELD private final byte left
+  FIELD private final byte right
+  METHOD private void <init>(byte, byte)
+  METHOD public void <init>(byte, byte, d4.e)
+  METHOD public static com.metallic.chiaki.lib.RumbleEvent copy-YVftJsw$default(com.metallic.chiaki.lib.RumbleEvent, byte, byte, int, java.lang.Object)
+  METHOD public final byte component1-w2LRezQ()
+  METHOD public final byte component2-w2LRezQ()
+  METHOD public final com.metallic.chiaki.lib.RumbleEvent copy-YVftJsw(byte, byte)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final byte getLeft-w2LRezQ()
+  METHOD public final byte getRight-w2LRezQ()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+CLASS Lcom/metallic/chiaki/lib/Session$EventCallback; extends Ljava/lang/Object; [public abstract interface]
+  METHOD public abstract void sessionEvent(com.metallic.chiaki.lib.Event)
+CLASS Lcom/metallic/chiaki/lib/Session; extends Ljava/lang/Object; [public final]
+  FIELD public static final int $stable
+  FIELD private c4.c eventCallback
+  FIELD private long nativePtr
+  METHOD public void <init>(com.metallic.chiaki.lib.ConnectInfo, java.lang.String, boolean)
+  METHOD private final void event(com.metallic.chiaki.lib.Event)
+  METHOD private final void eventConnected()
+  METHOD private final void eventLoginPinRequest(boolean)
+  METHOD private final void eventQuit(int, java.lang.String)
+  METHOD private final void eventRumble(int, int)
+  METHOD public final void dispose()
+  METHOD public final void disposeUnstarted()
+  METHOD public final c4.c getEventCallback()
+  METHOD public final boolean isDisposed()
+  METHOD public final void setControllerState(com.metallic.chiaki.lib.ControllerState)
+  METHOD public final void setEventCallback(c4.c)
+  METHOD public final void setLoginPin(java.lang.String)
+  METHOD public final void setSurface(android.view.Surface)
+  METHOD public final com.metallic.chiaki.lib.ErrorCode start()
+  METHOD public final com.metallic.chiaki.lib.ErrorCode stop()
+CLASS Lcom/metallic/chiaki/lib/Target$Companion; extends Ljava/lang/Object; [public final]
+  METHOD private void <init>()
+  METHOD public void <init>(d4.e)
+  METHOD public final com.metallic.chiaki.lib.Target fromValue(int)
+CLASS Lcom/metallic/chiaki/lib/Target; extends Ljava/lang/Enum; [public final]
+  FIELD private static final W3.a $ENTRIES
+  FIELD private static final com.metallic.chiaki.lib.Target[] $VALUES
+  FIELD public static final com.metallic.chiaki.lib.Target$Companion Companion
+  FIELD public static final com.metallic.chiaki.lib.Target PS4_10
+  FIELD public static final com.metallic.chiaki.lib.Target PS4_8
+  FIELD public static final com.metallic.chiaki.lib.Target PS4_9
+  FIELD public static final com.metallic.chiaki.lib.Target PS4_UNKNOWN
+  FIELD public static final com.metallic.chiaki.lib.Target PS5_1
+  FIELD public static final com.metallic.chiaki.lib.Target PS5_UNKNOWN
+  FIELD private final int value
+  METHOD private static final com.metallic.chiaki.lib.Target[] $values()
+  METHOD static void <clinit>()
+  METHOD private void <init>(java.lang.String, int, int)
+  METHOD public static final com.metallic.chiaki.lib.Target fromValue(int)
+  METHOD public static W3.a getEntries()
+  METHOD public static com.metallic.chiaki.lib.Target valueOf(java.lang.String)
+  METHOD public static com.metallic.chiaki.lib.Target[] values()
+  METHOD public final int getValue()
+  METHOD public final boolean isPS5()
+CLASS Lcom/metallic/chiaki/lib/VideoFPSPreset; extends Ljava/lang/Enum; [public final]
+  FIELD private static final W3.a $ENTRIES
+  FIELD private static final com.metallic.chiaki.lib.VideoFPSPreset[] $VALUES
+  FIELD public static final com.metallic.chiaki.lib.VideoFPSPreset FPS_30
+  FIELD public static final com.metallic.chiaki.lib.VideoFPSPreset FPS_60
+  FIELD private final int value
+  METHOD private static final com.metallic.chiaki.lib.VideoFPSPreset[] $values()
+  METHOD static void <clinit>()
+  METHOD private void <init>(java.lang.String, int, int)
+  METHOD public static W3.a getEntries()
+  METHOD public static com.metallic.chiaki.lib.VideoFPSPreset valueOf(java.lang.String)
+  METHOD public static com.metallic.chiaki.lib.VideoFPSPreset[] values()
+  METHOD public final int getValue()
+CLASS Lcom/metallic/chiaki/lib/VideoResolutionPreset; extends Ljava/lang/Enum; [public final]
+  FIELD private static final W3.a $ENTRIES
+  FIELD private static final com.metallic.chiaki.lib.VideoResolutionPreset[] $VALUES
+  FIELD public static final com.metallic.chiaki.lib.VideoResolutionPreset RES_1080P
+  FIELD public static final com.metallic.chiaki.lib.VideoResolutionPreset RES_360P
+  FIELD public static final com.metallic.chiaki.lib.VideoResolutionPreset RES_540P
+  FIELD public static final com.metallic.chiaki.lib.VideoResolutionPreset RES_720P
+  FIELD private final int value
+  METHOD private static final com.metallic.chiaki.lib.VideoResolutionPreset[] $values()
+  METHOD static void <clinit>()
+  METHOD private void <init>(java.lang.String, int, int)
+  METHOD public static W3.a getEntries()
+  METHOD public static com.metallic.chiaki.lib.VideoResolutionPreset valueOf(java.lang.String)
+  METHOD public static com.metallic.chiaki.lib.VideoResolutionPreset[] values()
+  METHOD public final int getValue()

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center"
+    android:background="@color/background" android:padding="60dp">
+
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="@string/app_name" android:textColor="@color/accent"
+        android:textSize="36sp" android:textStyle="bold" android:layout_marginBottom="8dp"/>
+
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="@string/connect_subtitle" android:textColor="@color/text_secondary"
+        android:textSize="18sp" android:layout_marginBottom="40dp"/>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:layout_marginBottom="20dp">
+        <TextView android:layout_width="140dp" android:layout_height="48dp"
+            android:text="@string/label_host_ip" android:textColor="@color/text_primary"
+            android:textSize="18sp" android:gravity="center_vertical"/>
+        <EditText android:id="@+id/editHostIp" android:layout_width="0dp"
+            android:layout_height="48dp" android:layout_weight="1"
+            android:hint="192.168.1.x" android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_secondary" android:textSize="18sp"
+            android:background="@drawable/bg_input" android:padding="10dp"
+            android:inputType="text" android:singleLine="true"/>
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:layout_marginBottom="40dp">
+        <TextView android:layout_width="140dp" android:layout_height="48dp"
+            android:text="@string/label_pin" android:textColor="@color/text_primary"
+            android:textSize="18sp" android:gravity="center_vertical"/>
+        <EditText android:id="@+id/editPin" android:layout_width="0dp"
+            android:layout_height="48dp" android:layout_weight="1"
+            android:hint="12345678" android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_secondary" android:textSize="18sp"
+            android:background="@drawable/bg_input" android:padding="10dp"
+            android:inputType="numberPassword" android:singleLine="true"/>
+    </LinearLayout>
+
+    <Button android:id="@+id/btnConnect" android:layout_width="300dp"
+        android:layout_height="56dp" android:text="@string/btn_connect"
+        android:textSize="20sp" android:backgroundTint="@color/accent"
+        android:textColor="@color/background" android:layout_marginBottom="20dp"
+        android:focusable="true"/>
+
+    <Button android:id="@+id/btnDiscover" android:layout_width="300dp"
+        android:layout_height="56dp" android:text="@string/btn_discover"
+        android:textSize="18sp" android:backgroundTint="@color/surface"
+        android:textColor="@color/text_primary" android:layout_marginBottom="40dp"
+        android:focusable="true"/>
+
+    <TextView android:id="@+id/tvStatus" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:text="@string/status_idle"
+        android:textColor="@color/text_secondary" android:textSize="16sp"
+        android:gravity="center"/>
+</LinearLayout>
