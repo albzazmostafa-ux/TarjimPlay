@@ -11,9 +11,20 @@ android {
         applicationId = "com.tarjimplay.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.2.0-dev"
+        versionCode = 11
+        versionName = "1.6.0-dev"
         ndk { abiFilters += listOf("armeabi-v7a") }
+    }
+
+    // Fixed debug key: every build is signed the same way, so a new APK installs over the old one
+    // and keeps the saved PS5 registration. (Debug use only, not a release key.)
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {

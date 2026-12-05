@@ -1,118 +1,109 @@
 package tarjimplay.app.remoteplay
 
-import android.graphics.Bitmap
-import android.graphics.ImageFormat
-import android.graphics.PixelFormat
-import android.media.ImageReader
-import android.os.Handler
-import android.os.HandlerThread
-import android.util.Log
+import tarjimplay.app.AppLog
 import android.view.Surface
-import com.metallic.chiaki.lib.*
-import kotlinx.coroutines.*
+import com.metallic.chiaki.lib.ChiakiNative
+import com.metallic.chiaki.lib.Codec
+import com.metallic.chiaki.lib.ConnectInfo
+import com.metallic.chiaki.lib.ConnectVideoProfile
+import com.metallic.chiaki.lib.ConnectedEvent
+import com.metallic.chiaki.lib.ControllerState
+import com.metallic.chiaki.lib.Event
+import com.metallic.chiaki.lib.LoginPinRequestEvent
+import com.metallic.chiaki.lib.QuitEvent
+import com.metallic.chiaki.lib.Session
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val TAG = "ChiakiSession"
-private const val TARGET_WIDTH  = 1280
-private const val TARGET_HEIGHT = 720
-private const val TARGET_FPS    = 30
 
-/** Wraps a Chiaki native session and delivers decoded-frame Bitmaps for OCR. */
+/** One Remote Play stream. Video is decoded by the native library straight onto the given Surface. */
 class ChiakiSession(
     private val host: String,
     private val registKey: ByteArray,
     private val morning: ByteArray,
     private val isPs5: Boolean,
     private val onEvent: (SessionEvent) -> Unit,
-    private val onFrame: (Bitmap) -> Unit,
 ) {
     sealed class SessionEvent
     object Connected : SessionEvent()
     class Disconnected(val error: String?) : SessionEvent()
     class PinRequired(val pinIncorrect: Boolean) : SessionEvent()
 
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val running = AtomicBoolean(false)
-
+    @Volatile
     private var session: Session? = null
-    private var imageReader: ImageReader? = null
-    private var frameThread: HandlerThread? = null
+    private val started = AtomicBoolean(false)
 
-    fun start() {
-        if (!running.compareAndSet(false, true)) return
-        scope.launch { connect() }
+    fun start(surface: Surface) {
+        if (!started.compareAndSet(false, true)) return
+        Thread({ connect(surface) }, "ChiakiConnect").start()
     }
 
+    fun sendControllerState(state: ControllerState) {
+        session?.setControllerState(state)
+    }
+
+    fun sendLoginPin(pin: String) {
+        session?.setLoginPin(pin)
+    }
+
+    /** Stops the stream and frees native resources on a background thread. */
     fun stop() {
-        running.set(false)
-        session?.stop()
-        session?.dispose()
-        imageReader?.close()
-        frameThread?.quit()
+        val s = session ?: return
+        session = null
+        Thread({
+            s.stop()
+            s.join()
+            s.dispose()
+        }, "ChiakiStop").start()
     }
 
-    fun sendPin(pin: String) = session?.setLoginPin(pin)
-
-    // ------------------------------------------------------------------ internal
-
-    private fun connect() {
-        frameThread = HandlerThread("FrameCaptureThread").also { it.start() }
-        val handler = Handler(frameThread!!.looper)
-
-        // ImageReader with 2 buffers: Chiaki decodes into one while we process the other
-        val reader = ImageReader.newInstance(TARGET_WIDTH, TARGET_HEIGHT, PixelFormat.RGBA_8888, 2)
-        imageReader = reader
-
-        reader.setOnImageAvailableListener({ ir ->
-            val img = ir.acquireLatestImage() ?: return@setOnImageAvailableListener
-            try {
-                val plane = img.planes[0]
-                val bmp = Bitmap.createBitmap(TARGET_WIDTH, TARGET_HEIGHT, Bitmap.Config.ARGB_8888)
-                bmp.copyPixelsFromBuffer(plane.buffer)
-                onFrame(bmp)
-            } finally {
-                img.close()
-            }
-        }, handler)
-
-        val profile = ConnectVideoProfile(
-            width   = TARGET_WIDTH,
-            height  = TARGET_HEIGHT,
-            maxFPS  = TARGET_FPS,
-            bitrate = 15000,
-            codec   = Codec.CODEC_H265,
-        )
-        val info = ConnectInfo(
-            ps5          = isPs5,
-            host         = host,
-            morning      = morning,
-            registKey    = registKey,
-            videoProfile = profile,
-        )
-
-        val s = Session(info, null, false)
-        session = s
-        s.eventCallback = object : Session.EventCallback {
-            override fun sessionEvent(event: com.metallic.chiaki.lib.Event) {
-                when (event) {
-                    is ConnectedEvent -> {
-                        s.setSurface(reader.surface)
-                        onEvent(Connected)
+    private fun connect(surface: Surface) {
+        try {
+            val profile = ConnectVideoProfile(
+                width = 1280,
+                height = 720,
+                maxFPS = 30,
+                bitrate = 10000,
+                codec = Codec.CODEC_H264,
+            )
+            val info = ConnectInfo(
+                ps5 = isPs5,
+                host = host,
+                registKey = registKey,
+                morning = morning,
+                videoProfile = profile,
+            )
+            val s = Session(info, null, false)
+            s.eventCallback = object : Session.EventCallback {
+                override fun sessionEvent(event: Event) {
+                    when (event) {
+                        is ConnectedEvent -> onEvent(Connected)
+                        is LoginPinRequestEvent -> onEvent(PinRequired(event.pinIncorrect))
+                        is QuitEvent -> {
+                            val reason = if (event.reason.isError) {
+                                event.reasonString ?: event.reason.toString()
+                            } else {
+                                null
+                            }
+                            onEvent(Disconnected(reason))
+                        }
+                        else -> Unit
                     }
-                    is LoginPinRequestEvent -> onEvent(PinRequired(event.pinIncorrect))
-                    is QuitEvent -> {
-                        val msg = if (event.reason.isError) event.reasonString else null
-                        onEvent(Disconnected(msg))
-                    }
-                    else -> {}
                 }
             }
-        }
-
-        val err = s.start()
-        if (!err.isSuccess) {
-            Log.e(TAG, "Session start failed: $err")
-            onEvent(Disconnected("start error: $err"))
+            session = s
+            val err = s.start()
+            if (!err.isSuccess) {
+                AppLog.e(TAG, "Session start failed: " + ChiakiNative.errorCodeToString(err.value))
+                session = null
+                onEvent(Disconnected("start failed: " + ChiakiNative.errorCodeToString(err.value)))
+                return
+            }
+            s.setSurface(surface)
+        } catch (e: Throwable) {
+            AppLog.e(TAG, "connect failed", e)
+            session = null
+            onEvent(Disconnected(e.javaClass.simpleName + ": " + e.message))
         }
     }
 }

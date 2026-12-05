@@ -1,68 +1,60 @@
 package com.metallic.chiaki.lib
 
-import java.net.DatagramPacket
-import java.net.DatagramSocket
 import java.net.InetSocketAddress
-import java.net.SocketTimeoutException
 
-data class DiscoveryHost(
-    val hostIp: String?,
-    val apName: String?,
-    val state: String?,
-    val runningGameTitle: String? = null,
-)
+class DiscoveryHost(
+    val state: State?,
+    val hostRequestPort: Short,
+    val hostAddr: String?,
+    val systemVersion: String?,
+    val deviceDiscoveryProtocolVersion: String?,
+    val hostName: String?,
+    val hostType: String?,
+    val hostId: String?,
+    val runningAppTitleid: String?,
+    val runningAppName: String?,
+) {
+    /** Declaration order verified from the app. */
+    enum class State { UNKNOWN, READY, STANDBY }
 
-data class DiscoveryServiceOptions(
-    val pingMs: Long,
+    val isPS5: Boolean get() = hostType?.contains("PS5", ignoreCase = true) == true
+}
+
+/** Field names and types verified from the app: hostsMax, hostDropPings, pingMs (long), sendAddr. */
+class DiscoveryServiceOptions(
     val hostsMax: Long,
     val hostDropPings: Long,
+    val pingMs: Long,
     val sendAddr: InetSocketAddress,
 )
 
-/**
- * Discovers PS4/PS5 consoles on the LAN via UDP broadcast on port 987.
- * This is a pure-Kotlin implementation of chiaki's discovery protocol.
- */
+/** Finds consoles on the local network using the native discovery service. */
 class DiscoveryService(
-    private val options: DiscoveryServiceOptions,
-    private val onHostsUpdated: (Array<DiscoveryHost>) -> Unit,
+    options: DiscoveryServiceOptions,
+    private val callback: (Array<DiscoveryHost>) -> Unit,
 ) {
-    private var running = true
-    private val seen = mutableMapOf<String, DiscoveryHost>()
+    private var nativePtr: Long = 0L
 
-    private val thread = Thread {
-        try { discoverLoop() }
-        catch (_: InterruptedException) {}
-    }.also { it.isDaemon = true; it.start() }
-
-    private fun discoverLoop() {
-        val socket = DatagramSocket().apply {
-            broadcast = true
-            soTimeout = options.pingMs.toInt().coerceAtLeast(500)
-        }
-        val payload = "SRCH * HTTP/1.1\r\ndevice-discovery-protocol-version:00030010\r\n".toByteArray()
-        val bcast = InetSocketAddress("255.255.255.255", 987)
-
-        while (running) {
-            try {
-                socket.send(DatagramPacket(payload, payload.size, bcast))
-                val buf = ByteArray(512)
-                val pkt = DatagramPacket(buf, buf.size)
-                socket.receive(pkt)
-                val resp = String(buf, 0, pkt.length)
-                if ("HTTP" in resp) {
-                    val ip = pkt.address.hostAddress ?: continue
-                    val name = Regex("apname:(.*)\r").find(resp)?.groupValues?.get(1)?.trim()
-                    val state = Regex("status-code:(.*)\r").find(resp)?.groupValues?.get(1)?.trim()
-                    seen[ip] = DiscoveryHost(ip, name, state)
-                    onHostsUpdated(seen.values.toTypedArray())
-                }
-            } catch (_: SocketTimeoutException) {}
-            catch (e: Exception) { if (!running) break }
-            Thread.sleep(options.pingMs)
-        }
-        socket.close()
+    init {
+        val result = ChiakiNative.CreateResult()
+        ChiakiNative.discoveryServiceCreate(result, options, this)
+        if (result.errorCode != 0) throw CreateError(ErrorCode(result.errorCode))
+        nativePtr = result.ptr
     }
 
-    fun dispose() { running = false; thread.interrupt() }
+    /** Called from native code by name. */
+    private fun hostsUpdated(hosts: Array<DiscoveryHost>) {
+        callback(hosts)
+    }
+
+    fun wakeup(host: String, registKey: Long, ps5: Boolean) {
+        if (nativePtr != 0L) ChiakiNative.discoveryServiceWakeup(nativePtr, host, registKey, ps5)
+    }
+
+    fun dispose() {
+        if (nativePtr != 0L) {
+            ChiakiNative.discoveryServiceFree(nativePtr)
+            nativePtr = 0L
+        }
+    }
 }

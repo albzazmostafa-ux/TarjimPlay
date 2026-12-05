@@ -12,6 +12,7 @@
     <uses-feature android:name="android.hardware.wifi" android:required="false"/>
 
     <application
+        android:name=".TarjimApp"
         android:allowBackup="false"
         android:banner="@drawable/tv_banner"
         android:icon="@mipmap/ic_launcher"
@@ -41,6 +42,16 @@
 
         <activity android:name=".ui.DiscoverActivity"
             android:exported="false"/>
+
+        <activity android:name=".ui.DiagnosticsActivity"
+            android:exported="false"/>
+
+        <activity android:name=".ui.SettingsActivity"
+            android:exported="false"/>
+
+        <activity android:name=".ui.RegisterActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"/>
 
     </application>
 </manifest>

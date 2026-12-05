@@ -10,7 +10,12 @@
 - الحقول التي تقرأها المكتبة الأصلية: `nativePtr` في `Session` و`Regist`، و`buttons` و`leftX`... في `ControllerState`.
 - الدوال التي تستدعيها المكتبة من Java: `eventConnected`، `eventLoginPinRequest(Z)`، `eventQuit(ILjava/lang/String;)`، `eventRumble(II)`، `event(Event)`.
 
-## ما هو مفترض ويحتاج تحققاً على الجهاز
+## تم التحقق منه لاحقاً من ثوابت التطبيق نفسه
+- بتات الأزرار الستة عشر، رموز `Codec`، قيم `Target` (مثل `PS5_1 = 1000100`)، قيم مستويات السجل.
+- ترتيب معاملات `ConnectVideoProfile` و`ConnectInfo` (`registKey` قبل `morning`).
+- حقول `RegistInfo` و`RegistHost` و`DiscoveryHost` و`DiscoveryServiceOptions`.
+
+## ما بقي مفترضاً ويحتاج تحققاً على الجهاز
 1. **ترتيب معاملات `ConnectVideoProfile`**: (width, height, maxFPS, bitrate, codec)، حسب ترتيب بنية C. خطأ الترتيب يعطي دقة أو معدلاً خاطئاً.
 2. **قيم `Codec`**: H264=0، H265=1. خطأ القيمة يعطي شاشة سوداء أو مشوهة.
 3. **بتات أزرار `ControllerState`**: مأخوذة من `controller.h` في chiaki. اختبار كل زر على الجهاز يكشف أي خطأ.

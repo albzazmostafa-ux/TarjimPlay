@@ -33,6 +33,27 @@ object ChiakiNative {
     @JvmStatic external fun sessionSetControllerState(ptr: Long, state: ControllerState)
     @JvmStatic external fun sessionSetLoginPin(ptr: Long, pin: String)
 
+    @JvmStatic
+    external fun registStart(
+        result: CreateResult,
+        info: RegistInfo,
+        log: ChiakiLog,
+        regist: Regist,
+    )
+
+    @JvmStatic external fun registStop(ptr: Long)
+    @JvmStatic external fun registFree(ptr: Long)
+
+    @JvmStatic
+    external fun discoveryServiceCreate(
+        result: CreateResult,
+        options: DiscoveryServiceOptions,
+        service: DiscoveryService,
+    )
+
+    @JvmStatic external fun discoveryServiceFree(ptr: Long)
+    @JvmStatic external fun discoveryServiceWakeup(ptr: Long, host: String, registKey: Long, ps5: Boolean)
+
     @JvmStatic external fun errorCodeToString(code: Int): String
     @JvmStatic external fun quitReasonIsError(reason: Int): Boolean
     @JvmStatic external fun quitReasonToString(reason: Int): String

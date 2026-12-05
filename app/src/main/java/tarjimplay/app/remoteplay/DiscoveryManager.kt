@@ -1,40 +1,58 @@
 package tarjimplay.app.remoteplay
 
-import android.util.Log
-import com.metallic.chiaki.lib.*
-import kotlinx.coroutines.*
+import tarjimplay.app.AppLog
+import com.metallic.chiaki.lib.DiscoveryHost
+import com.metallic.chiaki.lib.DiscoveryService
+import com.metallic.chiaki.lib.DiscoveryServiceOptions
+import java.net.InetAddress
 import java.net.InetSocketAddress
 
 private const val TAG = "Discovery"
+private const val PORT_PS4 = 987
+private const val PORT_PS5 = 9302
 
-/** Finds PS4/PS5 consoles on the local network using Chiaki's discovery service. */
+/** Looks for consoles on the local network. Runs one native discovery service per console family. */
 class DiscoveryManager(private val onHostsUpdated: (List<DiscoveryHost>) -> Unit) {
 
-    private var service: DiscoveryService? = null
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val lock = Any()
+    private val services = mutableListOf<DiscoveryService>()
+    private val foundByPort = HashMap<Int, List<DiscoveryHost>>()
+    private var stopped = false
 
     fun start() {
-        scope.launch {
-            try {
-                val options = DiscoveryServiceOptions(
-                    pingMs         = 500L,
-                    hostsMax       = 16L,
-                    hostDropPings  = 3L,
-                    sendAddr       = InetSocketAddress("255.255.255.255", 987),
-                )
-                service = DiscoveryService(options) { hosts ->
-                    Log.d(TAG, "Hosts updated: ${hosts.size}")
-                    onHostsUpdated(hosts.toList())
+        Thread({
+            for (port in intArrayOf(PORT_PS4, PORT_PS5)) {
+                try {
+                    val options = DiscoveryServiceOptions(
+                        hostsMax = 16L,
+                        hostDropPings = 3L,
+                        pingMs = 500L,
+                        sendAddr = InetSocketAddress(InetAddress.getByName("255.255.255.255"), port),
+                    )
+                    val service = DiscoveryService(options) { hosts -> publish(port, hosts) }
+                    synchronized(lock) {
+                        if (stopped) service.dispose() else services.add(service)
+                    }
+                } catch (e: Throwable) {
+                    AppLog.e(TAG, "Discovery on port $port failed", e)
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "Discovery failed", e)
             }
+        }, "DiscoveryStart").start()
+    }
+
+    private fun publish(port: Int, hosts: Array<DiscoveryHost>) {
+        val merged = synchronized(lock) {
+            foundByPort[port] = hosts.toList()
+            foundByPort.values.flatten().distinctBy { it.hostAddr }
         }
+        onHostsUpdated(merged)
     }
 
     fun stop() {
-        service?.dispose()
-        service = null
-        scope.cancel()
+        synchronized(lock) {
+            stopped = true
+            services.forEach { runCatching { it.dispose() } }
+            services.clear()
+        }
     }
 }

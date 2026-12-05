@@ -3,23 +3,18 @@ package tarjimplay.app.ui
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.util.Base64
-import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import tarjimplay.app.R
 import tarjimplay.app.settings.AppSettings
-import tarjimplay.app.remoteplay.DiscoveryManager
-import com.metallic.chiaki.lib.DiscoveryHost
+import tarjimplay.core.RegistrationInput
 
 class ConnectActivity : Activity() {
 
     private lateinit var editIp: EditText
-    private lateinit var editPin: EditText
     private lateinit var tvStatus: TextView
     private lateinit var settings: AppSettings
-    private var discovery: DiscoveryManager? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,47 +22,59 @@ class ConnectActivity : Activity() {
         settings = AppSettings(this)
 
         editIp = findViewById(R.id.editHostIp)
-        editPin = findViewById(R.id.editPin)
         tvStatus = findViewById(R.id.tvStatus)
 
-        // Restore saved host
-        if (settings.hostIp.isNotEmpty()) editIp.setText(settings.hostIp)
-
         findViewById<Button>(R.id.btnConnect).setOnClickListener { startConnect() }
-        findViewById<Button>(R.id.btnDiscover).setOnClickListener { openDiscover() }
+        findViewById<Button>(R.id.btnRegister).setOnClickListener { openRegister() }
+        findViewById<Button>(R.id.btnSettings).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnDiagnostics).setOnClickListener {
+            startActivity(Intent(this, DiagnosticsActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnDiscover).setOnClickListener {
+            startActivityForResult(Intent(this, DiscoverActivity::class.java), REQ_DISCOVER)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (settings.hostIp.isNotEmpty() && editIp.text.isNullOrEmpty()) {
+            editIp.setText(settings.hostIp)
+        }
+        tvStatus.setText(
+            if (settings.isRegistered) R.string.status_registered else R.string.status_not_registered
+        )
     }
 
     private fun startConnect() {
         val ip = editIp.text.toString().trim()
-        val pin = editPin.text.toString().trim()
-        if (ip.isEmpty()) { tvStatus.setText(R.string.label_host_ip); return }
-
+        if (!RegistrationInput.isIpv4(ip)) {
+            tvStatus.setText(R.string.err_ip)
+            return
+        }
+        if (!settings.isRegistered) {
+            tvStatus.setText(R.string.status_not_registered)
+            return
+        }
         settings.hostIp = ip
-        tvStatus.setText(R.string.status_connecting)
-
-        val intent = Intent(this, GameActivity::class.java).apply {
-            putExtra(GameActivity.EXTRA_HOST, ip)
-            putExtra(GameActivity.EXTRA_PIN, pin)
-        }
-        startActivity(intent)
+        startActivity(Intent(this, GameActivity::class.java).putExtra(GameActivity.EXTRA_HOST, ip))
     }
 
-    private fun openDiscover() {
-        startActivityForResult(Intent(this, DiscoverActivity::class.java), REQ_DISCOVER)
+    private fun openRegister() {
+        val ip = editIp.text.toString().trim()
+        startActivity(Intent(this, RegisterActivity::class.java).putExtra(RegisterActivity.EXTRA_HOST, ip))
     }
 
+    @Deprecated("Kept simple for TV: result of the discovery screen")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_DISCOVER && resultCode == RESULT_OK) {
-            data?.getStringExtra(DiscoverActivity.RESULT_HOST_IP)?.let {
-                editIp.setText(it)
-            }
+            data?.getStringExtra(DiscoverActivity.RESULT_HOST_IP)?.let { editIp.setText(it) }
         }
     }
 
-    override fun onDestroy() {
-        discovery?.stop()
-        super.onDestroy()
+    companion object {
+        private const val REQ_DISCOVER = 1
     }
-
-    companion object { private const val REQ_DISCOVER = 1 }
 }

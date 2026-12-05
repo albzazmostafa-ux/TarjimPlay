@@ -33,6 +33,12 @@ class Session(
         return ErrorCode(ChiakiNative.sessionStop(nativePtr))
     }
 
+    /** Blocks until the native session thread ends. Call from a background thread, after stop(). */
+    fun join(): ErrorCode {
+        if (nativePtr == 0L) return ErrorCode(-1)
+        return ErrorCode(ChiakiNative.sessionJoin(nativePtr))
+    }
+
     fun setSurface(surface: Surface?) {
         if (nativePtr != 0L) ChiakiNative.sessionSetSurface(nativePtr, surface)
     }

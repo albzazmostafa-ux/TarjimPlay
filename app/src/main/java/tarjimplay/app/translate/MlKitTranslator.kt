@@ -1,7 +1,7 @@
 package tarjimplay.app.translate
 
+import tarjimplay.app.AppLog
 import android.content.Context
-import android.util.Log
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
@@ -24,14 +24,17 @@ class MlKitTranslator(context: Context) : Translator {
     private val translator = Translation.getClient(options)
     private val ready = AtomicBoolean(false)
 
+    /** False until the Arabic model has been downloaded (first run only). */
+    val isReady: Boolean get() = ready.get()
+
     init {
         val conditions = DownloadConditions.Builder().build()
         translator.downloadModelIfNeeded(conditions)
             .addOnSuccessListener {
                 ready.set(true)
-                Log.i(TAG, "Translation model ready")
+                AppLog.i(TAG, "Translation model ready")
             }
-            .addOnFailureListener { e -> Log.e(TAG, "Model download failed", e) }
+            .addOnFailureListener { e -> AppLog.e(TAG, "Model download failed", e) }
     }
 
     override fun translate(text: String, onResult: (String?) -> Unit) {

@@ -28,10 +28,14 @@ jobs:
           gradle-version: '8.7'
 
       - name: Core logic tests
-        run: gradle :core:coreTests --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle :core:coreTests --no-daemon --stacktrace 2>&1 | tee core.log
 
       - name: Build debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
 
       - name: Prepare APK
         id: apk
@@ -47,10 +51,48 @@ jobs:
           name: TarjimPlay-debug
           path: ${{ steps.apk.outputs.path }}
 
-      - name: Publish dev release
+      # Not marked as pre-release, so this link always points to the newest APK:
+      # https://github.com/<user>/<repo>/releases/latest/download/TarjimPlay-debug.apk
+      - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dev-${{ github.run_number }}
-          name: "TarjimPlay - Dev Build ${{ github.run_number }}"
-          prerelease: true
+          name: "TarjimPlay - Build ${{ github.run_number }}"
+          prerelease: false
+          make_latest: true
           files: ${{ steps.apk.outputs.path }}
+
+      - name: Show APK link
+        if: success()
+        run: |
+          {
+            echo "## APK ready"
+            echo ""
+            echo "Latest APK link (copy it into Downloader on the TV):"
+            echo ""
+            echo "https://github.com/${{ github.repository }}/releases/latest/download/TarjimPlay-debug.apk"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # On failure the main error lines are shown on the run page, so no log digging is needed.
+      - name: Show errors
+        if: failure()
+        run: |
+          {
+            echo "## Build errors (screenshot this box)"
+            echo '```'
+            cat core.log build.log 2>/dev/null | grep -E "^e: |error:|What went wrong|FAILED|Execution failed|Could not|Unresolved|AAPT" -A4 | head -80
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Always keep the full build log as one downloadable file (see docs/SEND_LOGS.md).
+      - name: Collect build log
+        if: always()
+        run: |
+          cat core.log build.log > build-log.txt 2>/dev/null || echo "no build log was produced" > build-log.txt
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build-log.txt

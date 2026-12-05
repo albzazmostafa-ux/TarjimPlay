@@ -1,9 +1,6 @@
 package com.metallic.chiaki.lib
 
-/**
- * Video codec. Values follow chiaki's C enum (H264=0, H265=1, H265_HDR=2).
- * ASSUMPTION: confirm on device. A wrong value gives a black or garbled picture.
- */
+/** Video codec. Values verified from the app's enum constants (H264=0, H265=1, H265_HDR=2). */
 enum class Codec(val value: Int) {
     CODEC_H264(0),
     CODEC_H265(1),
@@ -20,7 +17,7 @@ class QuitReason(val value: Int) {
     override fun toString(): String = ChiakiNative.quitReasonToString(value)
 }
 
-/** Constructor order follows chiaki's C struct (width, height, maxFPS, bitrate, codec). */
+/** Constructor order verified from the app's toString(): width, height, maxFPS, bitrate, codec. */
 class ConnectVideoProfile(
     val width: Int,
     val height: Int,
@@ -29,11 +26,12 @@ class ConnectVideoProfile(
     val codec: Codec,
 )
 
+/** Field order verified from the app's toString(): ps5, host, registKey, morning, videoProfile. */
 class ConnectInfo(
     val ps5: Boolean,
     val host: String,
-    val morning: ByteArray,
     val registKey: ByteArray,
+    val morning: ByteArray,
     val videoProfile: ConnectVideoProfile,
 )
 
@@ -71,7 +69,7 @@ class ControllerState(
     companion object {
         const val MAX_TOUCHES = 2
 
-        // ASSUMPTION: bit positions follow chiaki's controller.h. Verify with a button test on the TV.
+        // Bit positions verified from the app's ControllerState constants.
         const val BUTTON_CROSS = 1 shl 0
         const val BUTTON_MOON = 1 shl 1
         const val BUTTON_BOX = 1 shl 2

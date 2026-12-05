@@ -19,4 +19,43 @@
     <string name="status_error">خطأ في الاتصال</string>
     <string name="title_discover">البحث عن PS5</string>
     <string name="hint_scanning">جارٍ البحث على الشبكة…</string>
+
+    <string name="btn_register">تسجيل PS5</string>
+    <string name="title_register">تسجيل PS5 (مرة واحدة)</string>
+    <string name="label_account">معرّف حساب PSN (Base64)</string>
+    <string name="label_link_pin">رمز الربط (8 أرقام)</string>
+    <string name="register_help">1) على PS5: الإعدادات ثم النظام ثم Remote Play، فعّله ثم اختر Link Device ليظهر رمز من 8 أرقام (صالح 5 دقائق تقريباً).\n2) معرّف الحساب: افتح من هاتفك الموقع psn.flipscreen.games، اكتب اسم مستخدمك في PSN، وانسخ المعرّف الذي ينتهي غالباً بعلامة =\n3) اكتب العنوان والمعرّف والرمز هنا ثم اضغط تسجيل.</string>
+    <string name="status_idle_register">املأ الحقول الثلاثة ثم اضغط تسجيل</string>
+    <string name="status_registered">PS5 مسجّل، يمكنك الاتصال</string>
+    <string name="status_not_registered">PS5 غير مسجّل، اضغط تسجيل PS5 أولاً</string>
+    <string name="status_registering">جارٍ التسجيل، انتظر قليلاً…</string>
+    <string name="register_success">تم التسجيل بنجاح، ارجع واضغط اتصال</string>
+    <string name="register_failed">فشل التسجيل. تأكد من الرمز (ينتهي بسرعة)، ومن معرّف الحساب، وعنوان PS5</string>
+    <string name="register_cancelled">أُلغي التسجيل</string>
+    <string name="err_ip">عنوان IP غير صحيح، مثال: 192.168.1.20</string>
+    <string name="err_account">معرّف PSN غير صحيح، يجب أن يكون Base64 يمثل 8 بايت (نحو 12 حرفاً)</string>
+    <string name="err_pin">الرمز يجب أن يكون 8 أرقام</string>
+    <string name="err_create">تعذّر بدء التسجيل (رمز %1$d)</string>
+    <string name="err_native">تعذّر تحميل مكتبة الاتصال: %1$s</string>
+    <string name="status_game_connecting">جارٍ الاتصال بـ PS5…</string>
+    <string name="status_model_loading">جارٍ تحميل نموذج الترجمة (مرة واحدة فقط)…</string>
+    <string name="status_connected_short">متصل</string>
+    <string name="status_pin_ps4">PS4 يطلب رمز دخول، وهذا غير مدعوم بعد</string>
+    <string name="status_disconnected">انقطع الاتصال</string>
+    <string name="status_disconnected_reason">انقطع الاتصال: %1$s</string>
+    <string name="status_found_count">تم العثور على %1$d جهاز</string>
+
+    <string name="btn_settings">الإعدادات</string>
+    <string name="key_backspace">حذف</string>
+    <string name="key_clear">مسح</string>
+    <string name="title_settings">الإعدادات</string>
+    <string name="set_font_size">حجم خط الترجمة</string>
+    <string name="set_bg_opacity">شفافية خلفية الترجمة (%)</string>
+    <string name="set_vertical">موضع الترجمة عمودياً (%)</string>
+    <string name="set_stable_wait">انتظار ثبات النص قبل الترجمة</string>
+    <string name="set_roi">قراءة منطقة الترجمة السفلية فقط</string>
+    <string name="state_on">مفعّل</string>
+    <string name="state_off">معطّل</string>
+    <string name="btn_diagnostics">سجل التشخيص</string>
+    <string name="btn_clear_log">مسح السجل</string>
 </resources>
