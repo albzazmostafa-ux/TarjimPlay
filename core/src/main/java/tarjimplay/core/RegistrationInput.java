@@ -1,5 +1,7 @@
 package tarjimplay.core;
 
+import java.io.ByteArrayOutputStream;
+import java.math.BigInteger;
 import java.util.OptionalInt;
 
 /** Validation of what the user types on the registration screen. */
@@ -33,6 +35,66 @@ public final class RegistrationInput {
             if (!ok) return null;
         }
         return t;
+    }
+
+    /**
+     * Turns a PSN account ID into the 8 bytes the console needs. Accepts base64 (about 12 characters,
+     * usually ending with '=') or the same ID written as a decimal number. Returns null if invalid.
+     */
+    public static byte[] accountIdBytes(String text) {
+        String t = cleanAccountId(toAsciiDigits(text == null ? "" : text));
+        if (t == null) return null;
+        boolean digitsOnly = true;
+        for (int i = 0; i < t.length(); i++) {
+            if (t.charAt(i) < '0' || t.charAt(i) > '9') {
+                digitsOnly = false;
+                break;
+            }
+        }
+        if (digitsOnly) return decimalToBytes(t);
+        byte[] decoded = decodeBase64(t);
+        return decoded != null && decoded.length == 8 ? decoded : null;
+    }
+
+    private static byte[] decimalToBytes(String digits) {
+        if (digits.length() > 20) return null;
+        BigInteger value = new BigInteger(digits);
+        if (value.bitLength() > 64) return null;
+        byte[] out = new byte[8];
+        for (int i = 0; i < 8; i++) {
+            out[i] = value.shiftRight(8 * i).and(BigInteger.valueOf(0xFF)).byteValue();
+        }
+        return out;
+    }
+
+    private static byte[] decodeBase64(String input) {
+        String t = input.replace('-', '+').replace('_', '/');
+        int end = t.length();
+        while (end > 0 && t.charAt(end - 1) == '=') end--;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int acc = 0;
+        int bits = 0;
+        for (int i = 0; i < end; i++) {
+            int v = base64Value(t.charAt(i));
+            if (v < 0) return null;
+            acc = (acc << 6) | v;
+            bits += 6;
+            if (bits >= 8) {
+                bits -= 8;
+                out.write((acc >> bits) & 0xFF);
+                acc &= (1 << bits) - 1;
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private static int base64Value(char c) {
+        if (c >= 'A' && c <= 'Z') return c - 'A';
+        if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+        if (c >= '0' && c <= '9') return c - '0' + 52;
+        if (c == '+') return 62;
+        if (c == '/') return 63;
+        return -1;
     }
 
     /** A dotted IPv4 address such as 192.168.1.20. */

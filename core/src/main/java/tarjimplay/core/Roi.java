@@ -8,6 +8,10 @@ public final class Roi {
     /** Same default area the original app uses: bottom part of the screen. */
     public static final Roi SUBTITLE_DEFAULT = new Roi(0.10, 0.72, 0.90, 0.95);
 
+    /** Reading-area presets: 0 = bottom (default), 1 = top, 2 = whole screen. */
+    public static final Roi TOP = new Roi(0.10, 0.04, 0.90, 0.27);
+    public static final Roi FULL = new Roi(0.0, 0.0, 1.0, 1.0);
+
     public final double left;
     public final double top;
     public final double right;
@@ -18,6 +22,12 @@ public final class Roi {
         this.top = top;
         this.right = right;
         this.bottom = bottom;
+    }
+
+    public static Roi preset(int index) {
+        if (index == 1) return TOP;
+        if (index == 2) return FULL;
+        return SUBTITLE_DEFAULT;
     }
 
     /** Returns the given area, or the default area if it is empty, inverted, or outside 0..1. */
@@ -35,6 +45,14 @@ public final class Roi {
         int x2 = clamp((int) Math.round(right * frameWidth), x + 1, frameWidth);
         int y2 = clamp((int) Math.round(bottom * frameHeight), y + 1, frameHeight);
         return new int[] {x, y, x2 - x, y2 - y};
+    }
+
+    /** Converts a box measured inside this area (0..1 of the cropped picture) to the whole frame (0..1). */
+    public NormBox toFrame(NormBox inside) {
+        double w = right - left;
+        double h = bottom - top;
+        return new NormBox(left + inside.left * w, top + inside.top * h,
+                left + inside.right * w, top + inside.bottom * h);
     }
 
     private static int clamp(int v, int lo, int hi) {

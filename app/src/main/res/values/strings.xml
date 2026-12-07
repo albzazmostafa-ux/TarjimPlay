@@ -58,4 +58,11 @@
     <string name="state_off">معطّل</string>
     <string name="btn_diagnostics">سجل التشخيص</string>
     <string name="btn_clear_log">مسح السجل</string>
+    <string name="set_width">عرض صندوق الترجمة (%)</string>
+    <string name="set_color">لون الترجمة</string>
+    <string name="set_cover">حجب الإنجليزية بخلفية كاملة</string>
+    <string name="preset_top">أعلى الشاشة</string>
+    <string name="preset_middle">المنتصف</string>
+    <string name="preset_bottom">أسفل الشاشة</string>
+    <string name="settings_preview">مثال على شكل الترجمة العربية</string>
 </resources>

@@ -2,6 +2,7 @@ package tarjimplay.app.ui
 
 import android.app.Activity
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
@@ -11,10 +12,15 @@ import android.widget.TextView
 import tarjimplay.app.R
 import tarjimplay.app.settings.AppSettings
 
-/** Subtitle appearance and reading options. Built in code so every control is reachable with the TV remote. */
+/**
+ * Subtitle appearance. Changes are saved immediately and used the next time the game screen opens.
+ * Only subtitle keys are written here; registration data is never touched by this screen.
+ */
 class SettingsActivity : Activity() {
 
     private lateinit var settings: AppSettings
+    private lateinit var preview: TextView
+    private val refreshers = mutableListOf<() -> Unit>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,21 +29,36 @@ class SettingsActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#050B14"))
-            setPadding(dp(48), dp(32), dp(48), dp(32))
+            setPadding(dp(48), dp(28), dp(48), dp(28))
         }
         root.addView(TextView(this).apply {
             text = getString(R.string.title_settings)
             setTextColor(Color.parseColor("#1E90FF"))
             textSize = 28f
-            setPadding(0, 0, 0, dp(16))
+            setPadding(0, 0, 0, dp(12))
         })
 
-        addStepper(root, R.string.set_font_size, 16, 48, 2,
+        preview = TextView(this).apply {
+            text = getString(R.string.settings_preview)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        root.addView(preview, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
+
+        addColors(root)
+        addStepper(root, R.string.set_font_size, 16, 72, 2,
             { settings.subtitleFontSize }, { settings.subtitleFontSize = it })
         addStepper(root, R.string.set_bg_opacity, 0, 100, 5,
             { settings.subtitleBgOpacity }, { settings.subtitleBgOpacity = it })
-        addStepper(root, R.string.set_vertical, 60, 96, 2,
+        addStepper(root, R.string.set_width, 30, 100, 5,
+            { settings.subtitleWidthPercent }, { settings.subtitleWidthPercent = it })
+        addStepper(root, R.string.set_vertical, 5, 96, 2,
             { settings.subtitleVerticalPercent }, { settings.subtitleVerticalPercent = it })
+        addPresets(root)
+        addToggle(root, R.string.set_cover,
+            { settings.subtitleCover }, { settings.subtitleCover = it })
         addToggle(root, R.string.set_stable_wait,
             { settings.stableWait }, { settings.stableWait = it })
         addToggle(root, R.string.set_roi,
@@ -53,6 +74,53 @@ class SettingsActivity : Activity() {
             setBackgroundColor(Color.parseColor("#050B14"))
             addView(root)
         })
+        refresh()
+    }
+
+    private fun refresh() {
+        preview.textSize = settings.subtitleFontSize.toFloat()
+        preview.setTextColor(settings.subtitleColor)
+        val percent = if (settings.subtitleCover) 100 else settings.subtitleBgOpacity
+        preview.setBackgroundColor(Color.argb(percent.coerceIn(0, 100) * 255 / 100, 0, 0, 0))
+        refreshers.forEach { it() }
+    }
+
+    private fun addColors(parent: LinearLayout) {
+        parent.addView(TextView(this).apply {
+            text = getString(R.string.set_color)
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            setPadding(0, dp(6), 0, dp(4))
+        })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val colors = intArrayOf(
+            Color.WHITE,
+            Color.parseColor("#FFD400"),
+            Color.parseColor("#00E5FF"),
+            Color.parseColor("#39FF14"),
+            Color.parseColor("#FF4FA3"),
+        )
+        for (color in colors) {
+            val swatch = Button(this).apply {
+                isFocusable = true
+                background = GradientDrawable().apply {
+                    setColor(color)
+                    cornerRadius = dp(8).toFloat()
+                }
+                setOnClickListener {
+                    settings.subtitleColor = color
+                    refresh()
+                }
+            }
+            refreshers.add {
+                swatch.text = if (settings.subtitleColor == color) "\u2713" else ""
+                swatch.setTextColor(Color.BLACK)
+            }
+            row.addView(swatch, LinearLayout.LayoutParams(dp(64), dp(44)).apply {
+                setMargins(dp(4), 0, dp(4), 0)
+            })
+        }
+        parent.addView(row)
     }
 
     private fun addStepper(
@@ -67,7 +135,7 @@ class SettingsActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6), 0, dp(6))
+            setPadding(0, dp(4), 0, dp(4))
         }
         row.addView(TextView(this).apply {
             text = getString(label)
@@ -76,7 +144,6 @@ class SettingsActivity : Activity() {
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val value = TextView(this).apply {
-            text = get().toString()
             setTextColor(Color.WHITE)
             textSize = 20f
             gravity = Gravity.CENTER
@@ -86,7 +153,7 @@ class SettingsActivity : Activity() {
             isFocusable = true
             setOnClickListener {
                 set((get() - step).coerceAtLeast(min))
-                value.text = get().toString()
+                refresh()
             }
         }
         val plus = Button(this).apply {
@@ -94,27 +161,51 @@ class SettingsActivity : Activity() {
             isFocusable = true
             setOnClickListener {
                 set((get() + step).coerceAtMost(max))
-                value.text = get().toString()
+                refresh()
             }
         }
+        refreshers.add { value.text = get().toString() }
         row.addView(minus, LinearLayout.LayoutParams(dp(64), dp(48)))
-        row.addView(value, LinearLayout.LayoutParams(dp(72), LinearLayout.LayoutParams.WRAP_CONTENT))
+        row.addView(value, LinearLayout.LayoutParams(dp(80), LinearLayout.LayoutParams.WRAP_CONTENT))
         row.addView(plus, LinearLayout.LayoutParams(dp(64), dp(48)))
         parent.addView(row)
     }
 
+    private fun addPresets(parent: LinearLayout) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        val presets = arrayOf(
+            R.string.preset_top to 12,
+            R.string.preset_middle to 50,
+            R.string.preset_bottom to 88,
+        )
+        for ((label, percent) in presets) {
+            row.addView(Button(this).apply {
+                text = getString(label)
+                isFocusable = true
+                setOnClickListener {
+                    settings.subtitleVerticalPercent = percent
+                    refresh()
+                }
+            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+        }
+        parent.addView(row)
+    }
+
     private fun addToggle(parent: LinearLayout, label: Int, get: () -> Boolean, set: (Boolean) -> Unit) {
-        val button = Button(this)
-        fun refresh() {
+        val button = Button(this).apply {
+            isFocusable = true
+            setOnClickListener {
+                set(!get())
+                refresh()
+            }
+        }
+        refreshers.add {
             val state = getString(if (get()) R.string.state_on else R.string.state_off)
             button.text = getString(label) + ": " + state
         }
-        button.isFocusable = true
-        button.setOnClickListener {
-            set(!get())
-            refresh()
-        }
-        refresh()
         parent.addView(button, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(52)
         ).apply { topMargin = dp(6) })

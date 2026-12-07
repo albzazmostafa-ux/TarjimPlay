@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Base64
+import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -116,12 +117,20 @@ class GameActivity : Activity() {
 
     private fun applySubtitleStyle(settings: AppSettings) {
         tvSubtitle.textSize = settings.subtitleFontSize.toFloat()
-        val alpha = settings.subtitleBgOpacity.coerceIn(0, 100) * 255 / 100
+        tvSubtitle.setTextColor(settings.subtitleColor)
+        val percent = if (settings.subtitleCover) 100 else settings.subtitleBgOpacity
+        val alpha = percent.coerceIn(0, 100) * 255 / 100
         (subtitleBox.background.mutate() as? GradientDrawable)?.setColor(Color.argb(alpha, 0, 0, 0))
         val root = subtitleBox.parent as View
         root.post {
             val lp = subtitleBox.layoutParams as FrameLayout.LayoutParams
-            val position = settings.subtitleVerticalPercent.coerceIn(50, 98) / 100f
+            val widthPercent = settings.subtitleWidthPercent.coerceIn(30, 100)
+            lp.width = root.width * widthPercent / 100
+            lp.leftMargin = 0
+            lp.rightMargin = 0
+            lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            // 5% = very top of the screen, 96% = very bottom.
+            val position = settings.subtitleVerticalPercent.coerceIn(5, 96) / 100f
             lp.bottomMargin = (root.height * (1f - position)).toInt()
             subtitleBox.layoutParams = lp
         }

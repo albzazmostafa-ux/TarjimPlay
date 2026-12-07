@@ -88,6 +88,30 @@ public final class CoreTests {
         StableTextGate once = new StableTextGate(1, 1000);
         check(once.offer("Instant", 0) && !once.offer("Instant", 100), "gate: required=1 passes once");
 
+        // SubtitleArea and Roi presets
+        SubtitleArea a1 = SubtitleArea.of(95, 50, 30, 10);
+        check(a1.width == 30 && a1.left == 70, "area: right edge pulled back inside the screen");
+        SubtitleArea a2 = SubtitleArea.of(0, 0, 5, 2);
+        check(a2.width == SubtitleArea.MIN_WIDTH && a2.height == SubtitleArea.MIN_HEIGHT, "area: never smaller than the minimum");
+        SubtitleArea a3 = SubtitleArea.of(-5, 120, 200, 200);
+        check(a3.left == 0 && a3.top == 0 && a3.width == 100 && a3.height == 100, "area: oversized values become full screen");
+        SubtitleArea a4 = SubtitleArea.of(10, 98, 80, 30);
+        check(a4.top + a4.height <= 100, "area: bottom edge pulled back inside the screen");
+        int[] bar = SubtitleArea.BAR_BOTTOM.toPixels(1920, 1080);
+        check(bar[0] == 192 && bar[1] == 864 && bar[2] == 1536 && bar[3] == 151, "area: bottom bar pixels on 1920x1080");
+        int[] whole = SubtitleArea.FULL_SCREEN.toPixels(1920, 1080);
+        check(whole[0] == 0 && whole[1] == 0 && whole[2] == 1920 && whole[3] == 1080, "area: full screen pixels");
+        int[] cover = SubtitleArea.COVER_ENGLISH.toPixels(1280, 720);
+        int[] reading = Roi.SUBTITLE_DEFAULT.toPixels(1280, 720);
+        check(java.util.Arrays.equals(cover, reading), "area: cover preset sits exactly on the default reading area");
+        check(SubtitleArea.coverFor(2) == SubtitleArea.FULL_SCREEN, "area: cover for a full-screen reading area is the full screen");
+        SubtitleArea top = SubtitleArea.coverFor(1);
+        int[] topPx = top.toPixels(1000, 1000);
+        int[] roiTop = Roi.TOP.toPixels(1000, 1000);
+        check(topPx[1] == roiTop[1] && topPx[3] == roiTop[3], "area: cover for the top reading area matches it vertically");
+        check(Roi.preset(0) == Roi.SUBTITLE_DEFAULT && Roi.preset(1) == Roi.TOP && Roi.preset(2) == Roi.FULL, "roi: preset numbers");
+        check(Roi.preset(99) == Roi.SUBTITLE_DEFAULT, "roi: unknown preset falls back to the default");
+
         System.out.println("\nAll " + passed + " checks passed.");
     }
 }

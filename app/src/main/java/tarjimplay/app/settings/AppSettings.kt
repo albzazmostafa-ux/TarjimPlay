@@ -57,4 +57,19 @@ class AppSettings(context: Context) {
     var roiEnabled: Boolean
         get() = prefs.getBoolean("roi_enabled", true)
         set(v) = prefs.edit().putBoolean("roi_enabled", v).apply()
+
+    /** Subtitle text color as ARGB. Default: white. */
+    var subtitleColor: Int
+        get() = prefs.getInt("sub_color", 0xFFFFFFFF.toInt())
+        set(v) = prefs.edit().putInt("sub_color", v).apply()
+
+    /** Width of the subtitle box in percent of the screen width (30..100). Default 85. */
+    var subtitleWidthPercent: Int
+        get() = prefs.getInt("sub_width", 85)
+        set(v) = prefs.edit().putInt("sub_width", v).apply()
+
+    /** When on, the subtitle background is opaque, so the original English line is fully hidden. */
+    var subtitleCover: Boolean
+        get() = prefs.getBoolean("sub_cover", false)
+        set(v) = prefs.edit().putBoolean("sub_cover", v).apply()
 }
