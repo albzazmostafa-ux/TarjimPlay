@@ -65,4 +65,11 @@
     <string name="preset_middle">المنتصف</string>
     <string name="preset_bottom">أسفل الشاشة</string>
     <string name="settings_preview">مثال على شكل الترجمة العربية</string>
+    <string name="label_hdmi_port">مدخل HDMI لجهاز PS5</string>
+    <string name="hdmi_remote_play">Remote Play عبر الشبكة</string>
+    <string name="hdmi_port_1">HDMI 1</string>
+    <string name="hdmi_port_2">HDMI 2</string>
+    <string name="hdmi_port_3">HDMI 3</string>
+    <string name="hdmi_port_4">HDMI 4</string>
+    <string name="hdmi_note">اختر مدخل HDMI إن كنت تستخدم بطاقة التقاط. اتركه على Remote Play إن كنت تتصل عبر الشبكة.</string>
 </resources>

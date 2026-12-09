@@ -23,6 +23,7 @@ class MlKitTranslator(context: Context) : Translator {
 
     private val translator = Translation.getClient(options)
     private val ready = AtomicBoolean(false)
+    private val closed = AtomicBoolean(false)
 
     /** False until the Arabic model has been downloaded (first run only). */
     val isReady: Boolean get() = ready.get()
@@ -38,11 +39,14 @@ class MlKitTranslator(context: Context) : Translator {
     }
 
     override fun translate(text: String, onResult: (String?) -> Unit) {
-        if (!ready.get()) { onResult(null); return }
+        if (!ready.get() || closed.get()) { onResult(null); return }
         translator.translate(text)
             .addOnSuccessListener { onResult(it) }
             .addOnFailureListener { onResult(null) }
     }
 
-    override fun close() = translator.close()
+    override fun close() {
+        closed.set(true)
+        translator.close()
+    }
 }

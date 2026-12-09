@@ -20,6 +20,8 @@ import com.metallic.chiaki.lib.Target
 import tarjimplay.app.R
 import tarjimplay.app.settings.AppSettings
 import tarjimplay.core.RegistrationInput
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 private const val TAG = "RegisterActivity"
 
@@ -33,8 +35,13 @@ class RegisterActivity : Activity() {
     private lateinit var btnRegister: Button
     private lateinit var settings: AppSettings
 
-    @Volatile
-    private var regist: Regist? = null
+    // AtomicReference + a recheck-after-publish on the background thread (mirrors
+    // ChiakiSession's start/stop pattern) closes the race where the user leaves this screen
+    // in the instant between the native Regist object being created and this field being set:
+    // without it, that object would never be stopped or disposed, leaking a live native
+    // registration attempt and its background thread for the rest of the app's run.
+    private val registRef = AtomicReference<Regist?>(null)
+    private val destroyed = AtomicBoolean(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -135,9 +142,14 @@ class RegisterActivity : Activity() {
                     pin = pin.asInt,
                 )
                 val log = ChiakiLog(ChiakiLog.Level.ALL) { level, text -> AppLog.i("Regist", "[$level] $text") }
-                regist = Regist(info, log) { event ->
+                val r = Regist(info, log) { event ->
                     runOnUiThread { onRegistEvent(event, host, cleanedAccount) }
                 }
+                registRef.set(r)
+                // The user may have left this screen while the native object above was being
+                // created. Recheck now that it is published: if so, this thread disposes it
+                // itself instead of leaving it to leak (see releaseRegist()'s matching getAndSet).
+                if (destroyed.get()) releaseRegist()
             } catch (e: CreateError) {
                 runOnUiThread {
                     btnRegister.isEnabled = true
@@ -154,6 +166,7 @@ class RegisterActivity : Activity() {
     }
 
     private fun onRegistEvent(event: RegistEvent, host: String, accountBase64: String) {
+        if (isFinishing || isDestroyed) return  // Activity gone before native callback arrived
         btnRegister.isEnabled = true
         AppLog.i(TAG, "registration result: " + event.javaClass.simpleName)
         when (event) {
@@ -179,15 +192,17 @@ class RegisterActivity : Activity() {
     }
 
     private fun releaseRegist() {
-        val r = regist ?: return
-        regist = null
+        // getAndSet is atomic: if this races with the recheck in startRegister()'s background
+        // thread, exactly one of the two calls gets the real object and disposes it once.
+        val r = registRef.getAndSet(null) ?: return
         Thread({
-            r.stop()
-            r.dispose()
-        }, "RegistStop").start()
+            try { r.stop() } catch (e: Throwable) { AppLog.e(TAG, "regist.stop() threw", e) }
+            try { r.dispose() } catch (e: Throwable) { AppLog.e(TAG, "regist.dispose() threw", e) }
+        }, "RegistStop").also { it.isDaemon = true }.start()
     }
 
     override fun onDestroy() {
+        destroyed.set(true)
         releaseRegist()
         super.onDestroy()
     }

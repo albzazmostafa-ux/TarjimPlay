@@ -63,6 +63,9 @@ class Regist(
     log: ChiakiLog,
     private val callback: (RegistEvent) -> Unit,
 ) {
+    // Written on one thread (creation) and zeroed on another (dispose()); must be @Volatile
+    // so every thread sees the zero promptly instead of risking a call on a freed pointer.
+    @Volatile
     private var nativePtr: Long = 0L
 
     init {

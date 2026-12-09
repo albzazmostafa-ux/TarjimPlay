@@ -1,6 +1,5 @@
 package tarjimplay.app.ui
 
-import tarjimplay.app.AppLog
 import android.app.Activity
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -21,6 +20,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.metallic.chiaki.lib.ControllerState
+import tarjimplay.app.AppLog
 import tarjimplay.app.R
 import tarjimplay.app.ocr.MlKitOcrEngine
 import tarjimplay.app.pipeline.Pipeline
@@ -33,10 +33,23 @@ import tarjimplay.core.Roi
 import tarjimplay.core.StableTextGate
 import tarjimplay.core.SubtitleScheduler
 import tarjimplay.core.TranslationMemory
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.max
 
-/** Shows the Remote Play picture, reads subtitles from it, and shows the Arabic translation on top. */
+private const val TAG = "GameActivity"
+
+/**
+ * Shows the Remote Play video stream and Arabic subtitle translation on top of it.
+ *
+ * Lifecycle:
+ *   onCreate  → creates session, pipeline and tapper (not started yet)
+ *   surface created → starts session and tapper
+ *   surface destroyed → calls shutdown()
+ *   onStop / onDestroy → calls shutdown() (idempotent)
+ *
+ * shutdown() is guarded by [shutDown] so it is safe to call from multiple paths.
+ */
 class GameActivity : Activity() {
 
     private lateinit var surface: SurfaceView
@@ -44,15 +57,19 @@ class GameActivity : Activity() {
     private lateinit var tvSubtitle: TextView
     private lateinit var tvStatus: TextView
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val controller = ControllerState()
     private val hideSubtitle = Runnable { subtitleBox.visibility = View.GONE }
 
-    private var session: ChiakiSession? = null
-    private var tapper: FrameTapper? = null
-    private var pipeline: Pipeline? = null
-    private var translator: MlKitTranslator? = null
-    private var shutDown = false
+    @Volatile private var session: ChiakiSession? = null
+    @Volatile private var tapper: FrameTapper? = null
+    @Volatile private var pipeline: Pipeline? = null
+
+    @Volatile private var shutDown = false
+    // Guards against surfaceCreated() firing twice for one Activity instance (can happen on
+    // some TVs after certain system dialogs), which would otherwise start a second FrameTapper
+    // and ChiakiSession while the first pair kept running unreferenced and unstoppable.
+    private val surfaceLive = AtomicBoolean(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,69 +84,85 @@ class GameActivity : Activity() {
         val settings = AppSettings(this)
         val host = intent.getStringExtra(EXTRA_HOST).orEmpty().ifEmpty { settings.hostIp }
         if (host.isEmpty() || !settings.isRegistered) {
+            AppLog.e(TAG, "no host or not registered — finishing early")
             finish()
             return
         }
         applySubtitleStyle(settings)
 
         val registKey = Base64.decode(settings.registKeyBase64, Base64.DEFAULT)
-        val morning = Base64.decode(settings.morningBase64, Base64.DEFAULT)
+        val morning   = Base64.decode(settings.morningBase64,   Base64.DEFAULT)
 
         val mlTranslator = MlKitTranslator(this)
-        translator = mlTranslator
         val pipe = Pipeline(
-            ocr = MlKitOcrEngine(),
-            memory = TranslationMemory(),
+            ocr        = MlKitOcrEngine(),
+            memory     = TranslationMemory(),
             translator = mlTranslator,
-            scheduler = SubtitleScheduler(1200, 5000, 65, 500),
-            roi = if (settings.roiEnabled) Roi.SUBTITLE_DEFAULT else null,
-            gate = if (settings.stableWait) StableTextGate(2, 1500) else null,
-            show = { text -> showSubtitle(ArabicText.rtlSafe(text)) },
-            onRecognized = { lines -> handler.post { showOcrStatus(lines) } },
+            scheduler  = SubtitleScheduler(1200, 5000, 65, 500),
+            roi        = if (settings.roiEnabled) Roi.SUBTITLE_DEFAULT else null,
+            gate       = if (settings.stableWait) StableTextGate(2, 1500) else null,
+            show       = { text ->
+                // This callback arrives on the ML Kit thread; must switch to main.
+                val safe = ArabicText.rtlSafe(text)
+                mainHandler.post { showSubtitle(safe) }
+            },
+            onRecognized = { lines ->
+                mainHandler.post { showOcrStatus(lines, mlTranslator) }
+            },
         )
         pipeline = pipe
 
         val chiaki = ChiakiSession(host, registKey, morning, settings.isPs5) { event ->
-            handler.post { handleEvent(event) }
+            mainHandler.post { handleEvent(event) }
         }
         session = chiaki
+        AppLog.i(TAG, "session created for host=$host")
         tvStatus.setText(R.string.status_game_connecting)
 
         surface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
-                chiaki.start(holder.surface)
-                if (tapper == null) {
-                    val t = FrameTapper(surface, 500L, 1280) { bitmap ->
-                        pipe.processFrame(bitmap, SystemClock.elapsedRealtime())
-                    }
-                    tapper = t
-                    t.start()
+                if (!surfaceLive.compareAndSet(false, true)) {
+                    AppLog.i(TAG, "surfaceCreated() fired again while already live — ignored")
+                    return
                 }
+                AppLog.i(TAG, "surface created — starting session and tapper")
+                chiaki.start(holder.surface)
+                val t = FrameTapper(surface, 500L, 1280) { bitmap ->
+                    // Pipeline takes full ownership of this bitmap and always recycles it,
+                    // whether it is processed, dropped, or arrives after close().
+                    pipe.processFrame(bitmap, SystemClock.elapsedRealtime())
+                }
+                tapper = t
+                t.start()
             }
 
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, h2: Int) {}
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
+                AppLog.i(TAG, "surface destroyed")
+                surfaceLive.set(false)
                 shutdown()
             }
         })
     }
+
+    // ---- UI helpers ----
 
     private fun applySubtitleStyle(settings: AppSettings) {
         tvSubtitle.textSize = settings.subtitleFontSize.toFloat()
         tvSubtitle.setTextColor(settings.subtitleColor)
         val percent = if (settings.subtitleCover) 100 else settings.subtitleBgOpacity
         val alpha = percent.coerceIn(0, 100) * 255 / 100
-        (subtitleBox.background.mutate() as? GradientDrawable)?.setColor(Color.argb(alpha, 0, 0, 0))
-        val root = subtitleBox.parent as View
+        (subtitleBox.background.mutate() as? GradientDrawable)
+            ?.setColor(Color.argb(alpha, 0, 0, 0))
+
+        val root = subtitleBox.parent as? View ?: return
         root.post {
-            val lp = subtitleBox.layoutParams as FrameLayout.LayoutParams
-            val widthPercent = settings.subtitleWidthPercent.coerceIn(30, 100)
-            lp.width = root.width * widthPercent / 100
-            lp.leftMargin = 0
+            val lp = subtitleBox.layoutParams as? FrameLayout.LayoutParams ?: return@post
+            lp.width = root.width * settings.subtitleWidthPercent.coerceIn(30, 100) / 100
+            lp.leftMargin  = 0
             lp.rightMargin = 0
-            lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            // 5% = very top of the screen, 96% = very bottom.
+            lp.gravity     = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             val position = settings.subtitleVerticalPercent.coerceIn(5, 96) / 100f
             lp.bottomMargin = (root.height * (1f - position)).toInt()
             subtitleBox.layoutParams = lp
@@ -139,30 +172,29 @@ class GameActivity : Activity() {
     private fun handleEvent(event: ChiakiSession.SessionEvent) {
         when (event) {
             is ChiakiSession.Connected -> {
-                AppLog.i("Game", "connected")
+                AppLog.i(TAG, "connected")
                 tvStatus.setText(R.string.status_connected_short)
             }
             is ChiakiSession.PinRequired -> {
-                AppLog.i("Game", "console asked for a login PIN")
+                AppLog.i(TAG, "PIN requested")
                 tvStatus.setText(R.string.status_pin_ps4)
             }
             is ChiakiSession.Disconnected -> {
                 val reason = event.error
-                AppLog.i("Game", "disconnected: " + (reason ?: "normal"))
+                AppLog.i(TAG, "disconnected: ${reason ?: "normal"}")
                 if (reason != null) {
-                    // Keep the message on screen so it can be read (and photographed) while testing.
                     tvStatus.text = getString(R.string.status_disconnected_reason, reason)
+                    // Keep the error visible; do not auto-close so the user can read it.
                 } else {
                     tvStatus.setText(R.string.status_disconnected)
-                    handler.postDelayed({ finish() }, 1500)
+                    mainHandler.postDelayed({ finish() }, 1500)
                 }
             }
         }
     }
 
-    private fun showOcrStatus(lines: List<String>) {
-        val model = translator
-        if (model != null && !model.isReady) {
+    private fun showOcrStatus(lines: List<String>, translator: MlKitTranslator) {
+        if (!translator.isReady) {
             tvStatus.setText(R.string.status_model_loading)
         } else if (lines.isNotEmpty()) {
             tvStatus.text = lines.first().take(60)
@@ -170,29 +202,25 @@ class GameActivity : Activity() {
     }
 
     private fun showSubtitle(text: String) {
-        handler.post {
-            tvSubtitle.text = text
-            subtitleBox.visibility = View.VISIBLE
-            handler.removeCallbacks(hideSubtitle)
-            handler.postDelayed(hideSubtitle, 4500)
-        }
+        tvSubtitle.text = text
+        subtitleBox.visibility = View.VISIBLE
+        mainHandler.removeCallbacks(hideSubtitle)
+        mainHandler.postDelayed(hideSubtitle, 4500)
     }
 
-    // ---- Controller: TV remote and gamepad ----
+    // ---- Controller input ----
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val code = event.keyCode
-        val mask = KEY_MAP[code]
-        val isL2 = code == KeyEvent.KEYCODE_BUTTON_L2
-        val isR2 = code == KeyEvent.KEYCODE_BUTTON_R2
+        val mask  = KEY_MAP[event.keyCode]
+        val isL2  = event.keyCode == KeyEvent.KEYCODE_BUTTON_L2
+        val isR2  = event.keyCode == KeyEvent.KEYCODE_BUTTON_R2
         if (mask == null && !isL2 && !isR2) return super.dispatchKeyEvent(event)
 
         val down = event.action == KeyEvent.ACTION_DOWN
-        if (mask != null) {
+        if (mask != null)
             controller.buttons = if (down) controller.buttons or mask else controller.buttons and mask.inv()
-        }
-        if (isL2) controller.l2State = if (down) 255.toByte() else 0.toByte()
-        if (isR2) controller.r2State = if (down) 255.toByte() else 0.toByte()
+        if (isL2) controller.l2State = if (down) 255.toByte() else 0
+        if (isR2) controller.r2State = if (down) 255.toByte() else 0
         session?.sendControllerState(controller)
         return true
     }
@@ -200,37 +228,46 @@ class GameActivity : Activity() {
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         val isJoystick = (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
         if (!isJoystick || event.action != MotionEvent.ACTION_MOVE) return super.onGenericMotionEvent(event)
-
-        controller.leftX = stick(event.getAxisValue(MotionEvent.AXIS_X))
-        controller.leftY = stick(event.getAxisValue(MotionEvent.AXIS_Y))
+        controller.leftX  = stick(event.getAxisValue(MotionEvent.AXIS_X))
+        controller.leftY  = stick(event.getAxisValue(MotionEvent.AXIS_Y))
         controller.rightX = stick(event.getAxisValue(MotionEvent.AXIS_Z))
         controller.rightY = stick(event.getAxisValue(MotionEvent.AXIS_RZ))
-        controller.l2State = trigger(
-            max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
-        )
-        controller.r2State = trigger(
-            max(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS))
-        )
+        controller.l2State = trigger(max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE)))
+        controller.r2State = trigger(max(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS)))
         session?.sendControllerState(controller)
         return true
     }
 
-    private fun stick(value: Float): Short {
-        if (abs(value) < 0.12f) return 0
-        return (value * 32767f).toInt().coerceIn(-32767, 32767).toShort()
+    private fun stick(v: Float): Short {
+        if (abs(v) < 0.12f) return 0
+        return (v * 32767f).toInt().coerceIn(-32767, 32767).toShort()
     }
+    private fun trigger(v: Float): Byte = (v.coerceIn(0f, 1f) * 255f).toInt().toByte()
 
-    private fun trigger(value: Float): Byte = (value.coerceIn(0f, 1f) * 255f).toInt().toByte()
-
-    // ---- Lifecycle ----
+    // ---- Lifecycle / shutdown ----
 
     private fun shutdown() {
         if (shutDown) return
         shutDown = true
-        tapper?.stop()
-        session?.stop()
-        pipeline?.close()
-        handler.removeCallbacksAndMessages(null)
+        AppLog.i(TAG, "shutdown()")
+
+        val t = tapper;    tapper = null
+        val s = session;   session = null
+        val p = pipeline;  pipeline = null
+        mainHandler.removeCallbacksAndMessages(null)
+
+        // tapper.stop() and session.stop() each wait briefly (up to a few seconds combined)
+        // for in-flight native/JNI work to settle before this Activity's resources are freed.
+        // onStop()/onDestroy()/surfaceDestroyed() all run on the main thread, and blocking it
+        // for that long risks an ANR that can look like the app froze or crashed — so the
+        // actual stopping happens on a background thread instead. Order still matters: stop
+        // delivering frames before stopping the session, so no frame arrives after the native
+        // surface is gone.
+        Thread({
+            try { t?.stop() } catch (e: Throwable) { AppLog.e(TAG, "tapper.stop() threw", e) }
+            try { s?.stop() } catch (e: Throwable) { AppLog.e(TAG, "session.stop() threw", e) }
+            try { p?.close() } catch (e: Throwable) { AppLog.e(TAG, "pipeline.close() threw", e) }
+        }, "GameShutdown").also { it.isDaemon = true }.start()
     }
 
     override fun onStop() {
@@ -247,23 +284,23 @@ class GameActivity : Activity() {
     companion object {
         const val EXTRA_HOST = "host"
 
-        private val KEY_MAP: Map<Int, Int> = mapOf(
-            KeyEvent.KEYCODE_BUTTON_A to ControllerState.BUTTON_CROSS,
-            KeyEvent.KEYCODE_DPAD_CENTER to ControllerState.BUTTON_CROSS,
-            KeyEvent.KEYCODE_BUTTON_B to ControllerState.BUTTON_MOON,
-            KeyEvent.KEYCODE_BUTTON_X to ControllerState.BUTTON_BOX,
-            KeyEvent.KEYCODE_BUTTON_Y to ControllerState.BUTTON_PYRAMID,
-            KeyEvent.KEYCODE_DPAD_LEFT to ControllerState.BUTTON_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT to ControllerState.BUTTON_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_UP to ControllerState.BUTTON_DPAD_UP,
-            KeyEvent.KEYCODE_DPAD_DOWN to ControllerState.BUTTON_DPAD_DOWN,
-            KeyEvent.KEYCODE_BUTTON_L1 to ControllerState.BUTTON_L1,
-            KeyEvent.KEYCODE_BUTTON_R1 to ControllerState.BUTTON_R1,
+        private val KEY_MAP = mapOf(
+            KeyEvent.KEYCODE_BUTTON_A     to ControllerState.BUTTON_CROSS,
+            KeyEvent.KEYCODE_DPAD_CENTER  to ControllerState.BUTTON_CROSS,
+            KeyEvent.KEYCODE_BUTTON_B     to ControllerState.BUTTON_MOON,
+            KeyEvent.KEYCODE_BUTTON_X     to ControllerState.BUTTON_BOX,
+            KeyEvent.KEYCODE_BUTTON_Y     to ControllerState.BUTTON_PYRAMID,
+            KeyEvent.KEYCODE_DPAD_LEFT    to ControllerState.BUTTON_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT   to ControllerState.BUTTON_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_UP      to ControllerState.BUTTON_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN    to ControllerState.BUTTON_DPAD_DOWN,
+            KeyEvent.KEYCODE_BUTTON_L1    to ControllerState.BUTTON_L1,
+            KeyEvent.KEYCODE_BUTTON_R1    to ControllerState.BUTTON_R1,
             KeyEvent.KEYCODE_BUTTON_THUMBL to ControllerState.BUTTON_L3,
             KeyEvent.KEYCODE_BUTTON_THUMBR to ControllerState.BUTTON_R3,
-            KeyEvent.KEYCODE_BUTTON_START to ControllerState.BUTTON_OPTIONS,
+            KeyEvent.KEYCODE_BUTTON_START  to ControllerState.BUTTON_OPTIONS,
             KeyEvent.KEYCODE_BUTTON_SELECT to ControllerState.BUTTON_SHARE,
-            KeyEvent.KEYCODE_BUTTON_MODE to ControllerState.BUTTON_PS,
+            KeyEvent.KEYCODE_BUTTON_MODE   to ControllerState.BUTTON_PS,
         )
     }
 }

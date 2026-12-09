@@ -72,4 +72,9 @@ class AppSettings(context: Context) {
     var subtitleCover: Boolean
         get() = prefs.getBoolean("sub_cover", false)
         set(v) = prefs.edit().putBoolean("sub_cover", v).apply()
+
+    /** TV HDMI input port the PS5 is connected to (1–4). 0 means not selected (Remote Play mode). */
+    var hdmiPort: Int
+        get() = prefs.getInt("hdmi_port", 0)
+        set(v) = prefs.edit().putInt("hdmi_port", v).apply()
 }

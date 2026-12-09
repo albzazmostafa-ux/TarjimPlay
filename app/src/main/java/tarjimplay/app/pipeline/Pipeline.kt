@@ -1,6 +1,7 @@
 package tarjimplay.app.pipeline
 
 import android.graphics.Bitmap
+import tarjimplay.app.AppLog
 import tarjimplay.app.ocr.OcrEngine
 import tarjimplay.app.translate.Translator
 import tarjimplay.core.Roi
@@ -9,9 +10,19 @@ import tarjimplay.core.SubtitleScheduler
 import tarjimplay.core.TranslationMemory
 import java.util.concurrent.atomic.AtomicBoolean
 
+private const val TAG = "Pipeline"
+
 /**
- * Sampled frame -> OCR -> repeat filter -> translation memory or translator -> subtitle.
- * Decisions about repeats and timing live in :core and are unit-tested there.
+ * Frame → ROI crop → OCR → stability gate → translation memory or translator → subtitle.
+ *
+ * Memory contract:
+ * - [processFrame] takes full ownership of the [Bitmap] it is given: the bitmap (and the
+ *   ROI crop, if one was made) is always recycled by this class — on the dropped-frame
+ *   path, on the OCR-failure path, and on the normal completion path. The caller must not
+ *   touch the bitmap again after calling [processFrame].
+ * - If OCR or translation is in progress when [close] is called, the last in-flight
+ *   [onRecognized] or [show] callback may still fire once after [close] returns. Callers
+ *   that care (e.g. GameActivity) must guard against that in their UI callbacks.
  */
 class Pipeline(
     private val ocr: OcrEngine,
@@ -24,33 +35,63 @@ class Pipeline(
     private val onRecognized: (List<String>) -> Unit = {},
 ) {
     private val busy = AtomicBoolean(false)
+    private val closed = AtomicBoolean(false)
+    private var framesIn = 0
+    private var framesSkipped = 0
 
-    /** Frames that arrive while the previous one is still being read are skipped. */
+    /**
+     * Submits a frame for processing and takes ownership of it (see class doc).
+     * If a frame is already being processed, this one is dropped (not queued) so the
+     * pipeline never accumulates backlog — but it is still recycled, never leaked.
+     */
     fun processFrame(bitmap: Bitmap, nowMs: Long) {
-        if (!busy.compareAndSet(false, true)) return
-        val input = cropped(bitmap)
-        ocr.recognize(input) { lines ->
+        if (closed.get()) {
+            recycle(bitmap)
+            return
+        }
+        if (!busy.compareAndSet(false, true)) {
+            framesSkipped++
+            recycle(bitmap)
+            return
+        }
+        framesIn++
+
+        val crop = roi(bitmap)
+        ocr.recognize(crop) { lines ->
             try {
-                onRecognized(lines)
+                if (closed.get()) return@recognize
+                if (lines.isNotEmpty()) onRecognized(lines)
                 for (line in lines) {
                     if (gate == null || gate.offer(line, nowMs)) handleLine(line, nowMs)
                 }
             } finally {
+                // Recycle the crop (if it is a separate allocation) and always the source —
+                // this call is the last place in the app that holds either reference.
+                if (crop !== bitmap) recycle(crop)
+                recycle(bitmap)
                 busy.set(false)
             }
         }
     }
 
-    /** Keeps only the subtitle area, when one is configured. */
-    private fun cropped(source: Bitmap): Bitmap {
-        val area = roi ?: return source
-        val p = area.toPixels(source.width, source.height)
-        return Bitmap.createBitmap(source, p[0], p[1], p[2], p[3])
+    private fun recycle(bitmap: Bitmap) {
+        if (!bitmap.isRecycled) bitmap.recycle()
     }
 
     fun close() {
-        ocr.close()
-        translator.close()
+        closed.set(true)
+        AppLog.i(TAG, "closing. frames in=$framesIn, skipped=$framesSkipped")
+        try { ocr.close() } catch (e: Throwable) { AppLog.e(TAG, "ocr.close() threw", e) }
+        try { translator.close() } catch (e: Throwable) { AppLog.e(TAG, "translator.close() threw", e) }
+    }
+
+    // --------------- private helpers ---------------
+
+    private fun roi(source: Bitmap): Bitmap {
+        val area = roi ?: return source
+        if (source.isRecycled) return source
+        val p = area.toPixels(source.width, source.height)
+        return Bitmap.createBitmap(source, p[0], p[1], p[2], p[3])
     }
 
     private fun handleLine(line: String, nowMs: Long) {
@@ -61,7 +102,7 @@ class Pipeline(
             return
         }
         translator.translate(line) { translated ->
-            if (translated != null) {
+            if (translated != null && !closed.get()) {
                 memory.put(line, translated)
                 show(translated)
             }

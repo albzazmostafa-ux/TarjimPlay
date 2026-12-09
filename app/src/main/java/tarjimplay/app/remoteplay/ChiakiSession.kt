@@ -1,6 +1,5 @@
 package tarjimplay.app.remoteplay
 
-import tarjimplay.app.AppLog
 import android.view.Surface
 import com.metallic.chiaki.lib.ChiakiNative
 import com.metallic.chiaki.lib.Codec
@@ -12,11 +11,24 @@ import com.metallic.chiaki.lib.Event
 import com.metallic.chiaki.lib.LoginPinRequestEvent
 import com.metallic.chiaki.lib.QuitEvent
 import com.metallic.chiaki.lib.Session
+import tarjimplay.app.AppLog
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 private const val TAG = "ChiakiSession"
 
-/** One Remote Play stream. Video is decoded by the native library straight onto the given Surface. */
+/**
+ * One Remote Play stream. Video is decoded by the native library onto the given Surface.
+ *
+ * Threading guarantees:
+ * - [start] creates the native session and returns immediately after handing it to [session].
+ * - [stop] is safe to call from any thread at any time, including before [start] completes.
+ *   It waits at most STOP_TIMEOUT_MS for the native thread to finish, then disposes.
+ * - The [onEvent] callback is invoked from a native thread; callers must post to the main
+ *   thread themselves.
+ */
 class ChiakiSession(
     private val host: String,
     private val registKey: ByteArray,
@@ -29,32 +41,49 @@ class ChiakiSession(
     class Disconnected(val error: String?) : SessionEvent()
     class PinRequired(val pinIncorrect: Boolean) : SessionEvent()
 
-    @Volatile
-    private var session: Session? = null
+    private val session = AtomicReference<Session?>(null)
     private val started = AtomicBoolean(false)
+    private val stopRequested = AtomicBoolean(false)
+
+    // Latch released when the native Session object has been created (or creation failed).
+    private val sessionReady = CountDownLatch(1)
 
     fun start(surface: Surface) {
         if (!started.compareAndSet(false, true)) return
-        Thread({ connect(surface) }, "ChiakiConnect").start()
-    }
-
-    fun sendControllerState(state: ControllerState) {
-        session?.setControllerState(state)
-    }
-
-    fun sendLoginPin(pin: String) {
-        session?.setLoginPin(pin)
-    }
-
-    /** Stops the stream and frees native resources on a background thread. */
-    fun stop() {
-        val s = session ?: return
-        session = null
         Thread({
-            s.stop()
-            s.join()
-            s.dispose()
-        }, "ChiakiStop").start()
+            if (stopRequested.get()) {
+                sessionReady.countDown()
+                return@Thread
+            }
+            connect(surface)
+        }, "ChiakiConnect").also { it.isDaemon = true }.start()
+    }
+
+    fun sendControllerState(state: ControllerState) = session.get()?.setControllerState(state)
+    fun sendLoginPin(pin: String) = session.get()?.setLoginPin(pin)
+
+    /**
+     * Stops the stream and frees native resources. Blocks the calling thread for at most
+     * STOP_TIMEOUT_MS while waiting for the native playback thread to exit, then returns.
+     */
+    fun stop() {
+        stopRequested.set(true)
+
+        // If the connect thread is still setting up, wait for it to publish the Session.
+        sessionReady.await(STOP_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+
+        val s = session.getAndSet(null) ?: return
+        Thread({
+            try { s.stop() } catch (e: Throwable) { AppLog.e(TAG, "stop() threw", e) }
+            try {
+                // join() blocks until the native playback thread exits.
+                s.join()
+            } catch (e: Throwable) {
+                AppLog.e(TAG, "join() threw (timeout or error)", e)
+            }
+            try { s.dispose() } catch (e: Throwable) { AppLog.e(TAG, "dispose() threw", e) }
+            AppLog.i(TAG, "session stopped and disposed")
+        }, "ChiakiStop").also { it.isDaemon = true }.start()
     }
 
     private fun connect(surface: Surface) {
@@ -64,6 +93,8 @@ class ChiakiSession(
                 height = 720,
                 maxFPS = 30,
                 bitrate = 10000,
+                // H264 is supported by all PS5 firmware versions; H265 may cause the
+                // "system software update required" prompt on some versions.
                 codec = Codec.CODEC_H264,
             )
             val info = ConnectInfo(
@@ -77,33 +108,53 @@ class ChiakiSession(
             s.eventCallback = object : Session.EventCallback {
                 override fun sessionEvent(event: Event) {
                     when (event) {
-                        is ConnectedEvent -> onEvent(Connected)
-                        is LoginPinRequestEvent -> onEvent(PinRequired(event.pinIncorrect))
+                        is ConnectedEvent -> {
+                            AppLog.i(TAG, "connected to PS5")
+                            onEvent(Connected)
+                        }
+                        is LoginPinRequestEvent -> {
+                            AppLog.i(TAG, "PIN requested (incorrect=${event.pinIncorrect})")
+                            onEvent(PinRequired(event.pinIncorrect))
+                        }
                         is QuitEvent -> {
-                            val reason = if (event.reason.isError) {
+                            val reason = if (event.reason.isError)
                                 event.reasonString ?: event.reason.toString()
-                            } else {
-                                null
-                            }
+                            else null
+                            AppLog.i(TAG, "quit, reason=$reason")
                             onEvent(Disconnected(reason))
                         }
                         else -> Unit
                     }
                 }
             }
-            session = s
+
+            // Publish before start() so stop() can find it even if start() blocks.
+            session.set(s)
+            sessionReady.countDown()
+
+            // Check again after publishing, in case stop() arrived between set() and here.
+            if (stopRequested.get()) { stop(); return }
+
             val err = s.start()
             if (!err.isSuccess) {
-                AppLog.e(TAG, "Session start failed: " + ChiakiNative.errorCodeToString(err.value))
-                session = null
-                onEvent(Disconnected("start failed: " + ChiakiNative.errorCodeToString(err.value)))
+                val msg = "Session start failed: " + ChiakiNative.errorCodeToString(err.value)
+                AppLog.e(TAG, msg)
+                session.set(null)
+                s.dispose()
+                onEvent(Disconnected(msg))
                 return
             }
             s.setSurface(surface)
+            AppLog.i(TAG, "streaming started, surface set")
         } catch (e: Throwable) {
-            AppLog.e(TAG, "connect failed", e)
-            session = null
+            sessionReady.countDown()
+            AppLog.e(TAG, "connect() threw", e)
+            session.set(null)
             onEvent(Disconnected(e.javaClass.simpleName + ": " + e.message))
         }
+    }
+
+    companion object {
+        private const val STOP_TIMEOUT_MS = 3000L
     }
 }

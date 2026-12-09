@@ -61,6 +61,7 @@ class SettingsActivity : Activity() {
             { settings.subtitleCover }, { settings.subtitleCover = it })
         addToggle(root, R.string.set_stable_wait,
             { settings.stableWait }, { settings.stableWait = it })
+        addHdmiSelector(root)
         addToggle(root, R.string.set_roi,
             { settings.roiEnabled }, { settings.roiEnabled = it })
 
@@ -209,6 +210,39 @@ class SettingsActivity : Activity() {
         parent.addView(button, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(52)
         ).apply { topMargin = dp(6) })
+    }
+
+    private fun addHdmiSelector(parent: LinearLayout) {
+        parent.addView(TextView(this).apply {
+            text = getString(R.string.label_hdmi_port)
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            setPadding(0, dp(8), 0, dp(4))
+        })
+        parent.addView(TextView(this).apply {
+            text = getString(R.string.hdmi_note)
+            setTextColor(Color.parseColor("#AABBCC"))
+            textSize = 13f
+            setPadding(0, 0, 0, dp(8))
+        })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val labels = listOf(
+            R.string.hdmi_remote_play to 0,
+            R.string.hdmi_port_1 to 1,
+            R.string.hdmi_port_2 to 2,
+            R.string.hdmi_port_3 to 3,
+            R.string.hdmi_port_4 to 4,
+        )
+        for ((label, port) in labels) {
+            val btn = Button(this).apply {
+                text = getString(label)
+                isFocusable = true
+                setOnClickListener { settings.hdmiPort = port; refresh() }
+            }
+            refreshers.add { btn.isEnabled = settings.hdmiPort != port }
+            row.addView(btn, LinearLayout.LayoutParams(0, dp(52), 1f).apply { setMargins(dp(2),0,dp(2),0) })
+        }
+        parent.addView(row)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

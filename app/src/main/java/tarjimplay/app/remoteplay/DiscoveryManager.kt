@@ -18,9 +18,10 @@ class DiscoveryManager(private val onHostsUpdated: (List<DiscoveryHost>) -> Unit
     private val services = mutableListOf<DiscoveryService>()
     private val foundByPort = HashMap<Int, List<DiscoveryHost>>()
     private var stopped = false
+    private var startThread: Thread? = null
 
     fun start() {
-        Thread({
+        val t = Thread({
             for (port in intArrayOf(PORT_PS4, PORT_PS5)) {
                 try {
                     val options = DiscoveryServiceOptions(
@@ -37,7 +38,9 @@ class DiscoveryManager(private val onHostsUpdated: (List<DiscoveryHost>) -> Unit
                     AppLog.e(TAG, "Discovery on port $port failed", e)
                 }
             }
-        }, "DiscoveryStart").start()
+        }, "DiscoveryStart")
+        startThread = t
+        t.start()
     }
 
     private fun publish(port: Int, hosts: Array<DiscoveryHost>) {
@@ -49,6 +52,8 @@ class DiscoveryManager(private val onHostsUpdated: (List<DiscoveryHost>) -> Unit
     }
 
     fun stop() {
+        startThread?.interrupt()
+        startThread = null
         synchronized(lock) {
             stopped = true
             services.forEach { runCatching { it.dispose() } }
