@@ -28,6 +28,7 @@ import tarjimplay.app.remoteplay.ChiakiSession
 import tarjimplay.app.remoteplay.FrameTapper
 import tarjimplay.app.settings.AppSettings
 import tarjimplay.app.translate.MlKitTranslator
+import tarjimplay.app.tts.Narrator
 import tarjimplay.core.ArabicText
 import tarjimplay.core.Roi
 import tarjimplay.core.StableTextGate
@@ -64,6 +65,7 @@ class GameActivity : Activity() {
     @Volatile private var session: ChiakiSession? = null
     @Volatile private var tapper: FrameTapper? = null
     @Volatile private var pipeline: Pipeline? = null
+    @Volatile private var narrator: Narrator? = null
 
     @Volatile private var shutDown = false
     // Guards against surfaceCreated() firing twice for one Activity instance (can happen on
@@ -93,6 +95,16 @@ class GameActivity : Activity() {
         val registKey = Base64.decode(settings.registKeyBase64, Base64.DEFAULT)
         val morning   = Base64.decode(settings.morningBase64,   Base64.DEFAULT)
 
+        // Loading the voice model takes a moment and uses extra memory, so it is only created
+        // at all when the person has turned the feature on in Settings.
+        val speakTranslation: (String) -> Unit = if (settings.ttsEnabled) {
+            val speed = settings.ttsSpeed
+            val voice = Narrator(this).also { narrator = it }
+            { text -> voice.speak(text, speed) }
+        } else {
+            {}
+        }
+
         val mlTranslator = MlKitTranslator(this)
         val pipe = Pipeline(
             ocr        = MlKitOcrEngine(),
@@ -102,7 +114,9 @@ class GameActivity : Activity() {
             roi        = if (settings.roiEnabled) Roi.SUBTITLE_DEFAULT else null,
             gate       = if (settings.stableWait) StableTextGate(2, 1500) else null,
             show       = { text ->
-                // This callback arrives on the ML Kit thread; must switch to main.
+                // This callback arrives on the ML Kit thread; must switch to main for the UI.
+                // The narrator has its own background thread, so it is called straight from here.
+                speakTranslation(text)
                 val safe = ArabicText.rtlSafe(text)
                 mainHandler.post { showSubtitle(safe) }
             },
@@ -254,6 +268,7 @@ class GameActivity : Activity() {
         val t = tapper;    tapper = null
         val s = session;   session = null
         val p = pipeline;  pipeline = null
+        val n = narrator;  narrator = null
         mainHandler.removeCallbacksAndMessages(null)
 
         // tapper.stop() and session.stop() each wait briefly (up to a few seconds combined)
@@ -267,6 +282,7 @@ class GameActivity : Activity() {
             try { t?.stop() } catch (e: Throwable) { AppLog.e(TAG, "tapper.stop() threw", e) }
             try { s?.stop() } catch (e: Throwable) { AppLog.e(TAG, "session.stop() threw", e) }
             try { p?.close() } catch (e: Throwable) { AppLog.e(TAG, "pipeline.close() threw", e) }
+            try { n?.close() } catch (e: Throwable) { AppLog.e(TAG, "narrator.close() threw", e) }
         }, "GameShutdown").also { it.isDaemon = true }.start()
     }
 

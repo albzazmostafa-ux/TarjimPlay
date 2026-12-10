@@ -11,8 +11,8 @@ android {
         applicationId = "com.tarjimplay.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 13
-        versionName = "1.8.0-dev"
+        versionCode = 14
+        versionName = "1.9.0-dev"
         ndk { abiFilters += listOf("armeabi-v7a") }
     }
 
@@ -43,6 +43,13 @@ android {
         // libc++_shared.so is shipped both by our jniLibs and by ML Kit; keep one copy.
         jniLibs.pickFirsts += "**/libc++_shared.so"
     }
+
+    // The Piper voice model (.onnx) is a large, already-compressed-looking binary; storing it
+    // uncompressed in the APK avoids wasted packaging time and lets the native loader read it
+    // without an extra decompression step.
+    androidResources {
+        noCompress += listOf("onnx")
+    }
 }
 
 dependencies {
@@ -56,4 +63,8 @@ dependencies {
     implementation("com.google.mlkit:translate:17.0.2")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+
+    // On-device Arabic text-to-speech (Piper VITS voice "kareem", via sherpa-onnx).
+    // Local .aar (see settings.gradle.kts flatDir) rather than a Maven coordinate.
+    implementation(group = "", name = "sherpa-onnx-2.0.3", ext = "aar")
 }

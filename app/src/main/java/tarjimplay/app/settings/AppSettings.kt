@@ -73,8 +73,13 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("sub_cover", false)
         set(v) = prefs.edit().putBoolean("sub_cover", v).apply()
 
-    /** TV HDMI input port the PS5 is connected to (1–4). 0 means not selected (Remote Play mode). */
-    var hdmiPort: Int
-        get() = prefs.getInt("hdmi_port", 0)
-        set(v) = prefs.edit().putInt("hdmi_port", v).apply()
+    /** Reads the Arabic translation aloud. Off by default: it is a new, optional feature. */
+    var ttsEnabled: Boolean
+        get() = prefs.getBoolean("tts_enabled", false)
+        set(v) = prefs.edit().putBoolean("tts_enabled", v).apply()
+
+    /** Narration speed, 0.5 (slow) .. 2.0 (fast). Default: normal speed. */
+    var ttsSpeed: Float
+        get() = prefs.getFloat("tts_speed", 1.0f)
+        set(v) = prefs.edit().putFloat("tts_speed", v).apply()
 }
