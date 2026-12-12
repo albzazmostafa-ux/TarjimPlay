@@ -1,54 +1,47 @@
 # TarjimPlay
 
-مترجم ألعاب PS4/PS5 إلى العربية على تلفاز Android TV / Google TV، بدون هاتف أو كمبيوتر أثناء اللعب، وبدون قطعة HDMI Capture.
+مترجم ألعاب PS4/PS5 إلى العربية على Android TV / Google TV. يحتفظ المشروع بمسار Remote Play الأصلي عبر Chiaki، ويضيف مساراً مستقلاً لعرض مدخل HDMI الحقيقي من التلفاز.
 
-**الحالة الحالية: نموذج أولي (pre-alpha). لم يُبنَ APK بعد، ولم يُختبر على تلفاز TCL.**
+## حالة هذه النسخة
 
-## ما تم التحقق منه
+هذه نسخة عمل على أساس TarjimPlay 1.9.0-dev. لم يتغير رقم الإصدار، ولم تُمس مفاتيح التسجيل أو معرّف حساب PSN أو عنوان PS5 المحفوظ.
 
-| المكوّن | الحالة | الدليل |
-|---|---|---|
-| منطق الترجمة الذاكرية والتكرار والتوقيت (`core/`) | مُختبر | 23 فحصاً ناجحاً، بتشغيل `CoreTests` على JDK 21 |
-| الشعار والأيقونة وشاشة البداية | مُنجزة من الصورة المرفوعة | `res/drawable-nodpi/splash_logo.jpg`، `mipmap-*`، `tv_banner.png` |
-| تحليل APK الأصلي (`PlayTranslation 1.1.5`) | مُنجز | انظر `docs/FINDINGS_PLAYTRANSLATION_1_1_5.md` |
-| هيكل Android (Gradle، المانيفست، الواجهات، التوصيل) | **غير مُجمَّع** | لا يوجد Android SDK في بيئة العمل |
-| مسار التقاط الإطارات من Remote Play | **غير مُختبر على الجهاز** | يحتاج تلفاز TCL و PS5 |
-| OCR والترجمة على الجهاز | **غير مُدمجان بعد** | الواجهات موجودة فقط |
+## المسارات المتاحة
 
-## البنية
+- **Remote Play:** مسار Chiaki الحالي كما هو.
+- **HDMI:** مسار مستقل يستخدم `TvInputManager` لاكتشاف مداخل HDMI و`TvView` لعرض المدخل المختار، بالاعتماد على آلية تطبيق GameTranslator Android TV المرفق.
+- **OCR:** في وضع HDMI تُجرى محاولة أخذ إطار من نافذة التلفاز بواسطة `PixelCopy` ثم يُمرر إلى Pipeline الحالي.
+- **الترجمة:** تستخدم محرك ML Kit المحلي الموجود في المشروع.
+- **النطق:** يستخدم Sherpa-ONNX وصوت Piper العربي الموجودين في المشروع، ويظل خيار النطق معطلاً افتراضياً ويمكن تشغيله أو إيقافه من الإعدادات.
 
-```
-PS5 ── Remote Play (Chiaki) ── فك ترميز الفيديو ── إطارات ── OCR (ML Kit)
-                                                                  │
-   العرض فوق الشاشة ◄── جدولة الترجمة ◄── ذاكرة الترجمة ◄── مترجم محلي (ML Kit)
-```
+## نقطة مهمة حول HDMI
 
-التفاصيل في `docs/ARCHITECTURE.md`.
+مصدر GameTranslator الأصلي يعرض مدخل HDMI بواسطة `TvView`، لكنه لا يحتوي في هذا المسار على OCR مباشر لإطارات HDMI؛ واجهته الأصلية تستقبل النصوص من خادم خارجي. لذلك أُضيفت طبقة التقاط منفصلة باستخدام `PixelCopy` حتى يمكن تمرير الإطارات إلى OCR في TarjimPlay.
 
-## الاتصال بـ PS5
+نجاح عرض HDMI لا يثبت وحده نجاح التقاط الإطارات. قد تمنع بعض أجهزة التلفاز أو مسارات الفيديو المحمية نسخ الإطار، وقد تظهر صورة سوداء في OCR رغم أن صورة HDMI ظاهرة للمستخدم. هذا الجزء يحتاج اختباراً فعلياً على TCL 55P755. إذا رفض النظام النسخ، يسجل التطبيق سبب الفشل ولا يدّعي أن OCR يعمل.
 
-المكتبات والواجهات مأخوذة من التطبيق المرسل. التفاصيل والافتراضات في `docs/CHIAKI_GLUE.md`.
+## ملفات مهمة
 
-## البناء
+- `app/src/main/java/tarjimplay/app/ui/HdmiActivity.kt` — شاشة HDMI المستقلة.
+- `app/src/main/java/tarjimplay/app/remoteplay/HdmiFrameTapper.kt` — أخذ عينات من نافذة التلفاز.
+- `app/src/main/java/tarjimplay/app/settings/AppSettings.kt` — تفضيل تشغيل HDMI ورقم آخر مدخل مختار.
+- `docs/HDMI_INTEGRATION_REPORT.md` — تقرير الدمج والاختبارات والقيود.
 
-- **من الهاتف فقط (بدون حاسوب):** انظر `docs/EASY_UPDATE.md`.
-- **من الحاسوب:** افتح المجلد في Android Studio.
+## البناء والاختبار
 
-```
-./gradlew :core:coreTests       # يختبر المنطق المستقل عن Android (23 فحصاً)
-./gradlew :app:assembleDebug    # ينتج TarjimPlay-debug.apk (يحتاج Android SDK، لم يُجرَّب بعد)
-```
+بيئة إعداد هذه الحزمة لا تحتوي Android SDK أو Gradle أو ADB؛ لذلك لم يُنفذ بناء APK هنا، ولم يُجر اختبار على التلفاز. المشروع يحتوي سير عمل GitHub Actions في `.github/workflows/build-apk.yml` لإجراء البناء عند رفع المصدر إلى المستودع.
 
-اختبار المنطق الأساسي بدون Gradle:
+من مجلد المشروع:
 
-```
-cd core
-java -m jdk.compiler/com.sun.tools.javac.Main -d build -encoding UTF-8 src/main/java/tarjimplay/core/*.java src/test/java/tarjimplay/core/CoreTests.java
-java -ea -cp build tarjimplay.core.CoreTests
+```bash
+gradle :core:coreTests --no-daemon
+gradle :app:assembleDebug --no-daemon
 ```
 
-## قبل أي إصدار عام
+أو استخدم طريقة `tp` المعتادة في Termux لرفع ZIP إلى المستودع وتشغيل بناء GitHub Actions. لا تعتبر نجاح البناء وحده دليلاً على نجاح التقاط HDMI؛ يجب اختبار ذلك على التلفاز.
 
-- **الترخيص:** المشروع يتضمن مكتبة Chiaki، وهي AGPL-3.0. انظر `docs/LICENSING.md`. يجب إضافة نص AGPL-3.0 الرسمي إلى ملف `LICENSE` قبل النشر.
-- **المعمارية:** التلفاز 32-bit (`armeabi-v7a`)، والمشروع مضبوط على هذه المعمارية فقط.
-- **الترجمة السحابية:** مدعومة في التطبيق الأصلي عبر مفاتيح API من المستخدم. في هذا المشروع تكون اختيارية ومعطلة افتراضياً.
+## التوافق والترخيص
+
+- إعداد ABI الحالي `armeabi-v7a` محفوظ كما هو.
+- مكتبة Sherpa-ONNX المرفقة تطابق ملف AAR الذي زودتني به.
+- مصدر HDMI المرفق يعلن `AGPL-3.0-only`؛ راجع `docs/HDMI_INTEGRATION_REPORT.md` و`docs/LICENSING.md` قبل إعادة التوزيع.

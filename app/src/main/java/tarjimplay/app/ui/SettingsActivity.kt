@@ -70,6 +70,9 @@ class SettingsActivity : Activity() {
             textSize = 20f
             setPadding(0, dp(16), 0, dp(4))
         })
+        addToggle(root, R.string.set_hdmi_enabled,
+            { settings.hdmiFeatureEnabled }, { settings.hdmiFeatureEnabled = it })
+
         addToggle(root, R.string.set_tts_enabled,
             { settings.ttsEnabled }, { settings.ttsEnabled = it })
         addStepper(root, R.string.set_tts_speed, 50, 200, 10,

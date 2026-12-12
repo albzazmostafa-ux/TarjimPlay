@@ -25,6 +25,13 @@ class ConnectActivity : Activity() {
         tvStatus = findViewById(R.id.tvStatus)
 
         findViewById<Button>(R.id.btnConnect).setOnClickListener { startConnect() }
+        findViewById<Button>(R.id.btnHdmi).setOnClickListener {
+            if (settings.hdmiFeatureEnabled) {
+                startActivity(Intent(this, HdmiActivity::class.java))
+            } else {
+                tvStatus.setText(R.string.hdmi_feature_disabled)
+            }
+        }
         findViewById<Button>(R.id.btnRegister).setOnClickListener { openRegister() }
         findViewById<Button>(R.id.btnSettings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))

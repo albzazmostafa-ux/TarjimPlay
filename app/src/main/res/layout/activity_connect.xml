@@ -68,6 +68,17 @@
         android:textSize="20sp" />
 
     <Button
+        android:id="@+id/btnHdmi"
+        android:layout_width="320dp"
+        android:layout_height="52dp"
+        android:layout_marginBottom="14dp"
+        android:backgroundTint="@color/accent"
+        android:focusable="true"
+        android:text="@string/btn_hdmi"
+        android:textColor="@color/background"
+        android:textSize="18sp" />
+
+    <Button
         android:id="@+id/btnRegister"
         android:layout_width="320dp"
         android:layout_height="52dp"

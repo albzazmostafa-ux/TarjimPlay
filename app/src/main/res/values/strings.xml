@@ -20,6 +20,19 @@
     <string name="title_discover">البحث عن PS5</string>
     <string name="hint_scanning">جارٍ البحث على الشبكة…</string>
 
+    <string name="btn_hdmi">اللعب عبر HDMI</string>
+    <string name="hdmi_feature_disabled">ميزة HDMI معطّلة من الإعدادات</string>
+    <string name="hdmi_title">مصدر HDMI</string>
+    <string name="hdmi_auto">اكتشاف مدخل PS5 تلقائياً</string>
+    <string name="hdmi_no_inputs">لم يعثر Android TV على مداخل HDMI متاحة</string>
+    <string name="hdmi_choose_port">اختر مدخل HDMI المتصل بجهاز PS5</string>
+    <string name="hdmi_video_loading">جارٍ فتح مدخل HDMI…</string>
+    <string name="hdmi_video_ready">صورة HDMI متاحة</string>
+    <string name="hdmi_video_unavailable">مدخل HDMI غير متاح أو لا توجد إشارة</string>
+    <string name="hdmi_frame_copy_failed">تعذّر التقاط صورة HDMI لقراءة النص. قد يمنع التلفاز نسخ إطارات الفيديو.</string>
+    <string name="hdmi_auto_not_found">لم يمكن تحديد مدخل PS5 تلقائياً؛ اختره يدوياً</string>
+    <string name="hdmi_port_label">HDMI %1$d</string>
+    <string name="set_hdmi_enabled">تفعيل ميزة اللعب عبر HDMI</string>
     <string name="btn_register">تسجيل PS5</string>
     <string name="title_register">تسجيل PS5 (مرة واحدة)</string>
     <string name="label_account">معرّف حساب PSN (Base64)</string>

@@ -73,6 +73,16 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("sub_cover", false)
         set(v) = prefs.edit().putBoolean("sub_cover", v).apply()
 
+    /** Enables the native TV HDMI input mode. Kept separate from Remote Play registration. */
+    var hdmiFeatureEnabled: Boolean
+        get() = prefs.getBoolean("hdmi_feature_enabled", true)
+        set(v) = prefs.edit().putBoolean("hdmi_feature_enabled", v).apply()
+
+    /** Last selected HDMI input number (sorted TV input order), 0 means automatic selection. */
+    var hdmiPort: Int
+        get() = prefs.getInt("hdmi_port", 0)
+        set(v) = prefs.edit().putInt("hdmi_port", v.coerceIn(0, 4)).apply()
+
     /** Reads the Arabic translation aloud. Off by default: it is a new, optional feature. */
     var ttsEnabled: Boolean
         get() = prefs.getBoolean("tts_enabled", false)
