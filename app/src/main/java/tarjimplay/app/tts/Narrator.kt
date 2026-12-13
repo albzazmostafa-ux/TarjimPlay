@@ -74,9 +74,23 @@ class Narrator(private val context: Context) {
         }
     }
 
-    /** Queues [text] to be read aloud at the given [speed] (1.0 = normal). Safe to call often. */
+    /**
+     * Queues [text] to be read aloud at the given [speed] (1.0 = normal). Safe to call often.
+     *
+     * Fix: whatever is currently playing is stopped right here, on the caller's thread, the
+     * instant a newer line arrives — not queued behind it. The previous version only recorded
+     * the new text and posted a runnable to the single worker thread; if that thread was still
+     * deep inside the native generate() call or inside the post-playback sleep for the *older*
+     * line, the new runnable simply waited its turn, so the old line kept playing to the end
+     * before the new one ever started. Stopping playback here closes that gap. The remaining
+     * case — a new line arriving while the old one is still being *synthesized* (so nothing is
+     * playing yet to stop) — is closed by the pendingText recheck in [speak]'s posted runnable:
+     * a stale synthesis result is discarded instead of played if a newer request is already
+     * waiting by the time it completes.
+     */
     fun speak(text: String, speed: Float) {
         if (closed || text.isBlank()) return
+        currentTrack.getAndSet(null)?.let { safeRelease(it) }
         pendingText.set(text)
         handler.post {
             val toSpeak = pendingText.getAndSet(null) ?: return@post
@@ -87,7 +101,10 @@ class Narrator(private val context: Context) {
             }
             try {
                 val audio = engine.generate(toSpeak, 0, speed.coerceIn(0.5f, 2.0f))
-                if (!closed) playBlocking(audio.samples, audio.sampleRate)
+                // A newer line may have arrived while this one was being synthesized — if so,
+                // it is already waiting in pendingText, so this now-stale result is dropped
+                // instead of being played out of order.
+                if (!closed && pendingText.get() == null) playBlocking(audio.samples, audio.sampleRate)
             } catch (e: Throwable) {
                 AppLog.e(TAG, "generate() failed", e)
             }

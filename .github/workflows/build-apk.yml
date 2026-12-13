@@ -85,14 +85,16 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       # Always keep the full build log as one downloadable file (see docs/SEND_LOGS.md).
+      # Named ALL_ERRORS.txt as explicitly requested, even though it holds the full log
+      # (both passing and failing steps), not only error lines.
       - name: Collect build log
         if: always()
         run: |
-          cat core.log build.log > build-log.txt 2>/dev/null || echo "no build log was produced" > build-log.txt
+          cat core.log build.log > ALL_ERRORS.txt 2>/dev/null || echo "no build log was produced" > ALL_ERRORS.txt
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log
-          path: build-log.txt
+          name: ALL_ERRORS
+          path: ALL_ERRORS.txt

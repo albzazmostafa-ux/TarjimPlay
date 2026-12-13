@@ -10,11 +10,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import tarjimplay.app.R
+import tarjimplay.app.remoteplay.HdmiInputs
 import tarjimplay.app.settings.AppSettings
 
 /**
- * Subtitle appearance. Changes are saved immediately and used the next time the game screen opens.
- * Only subtitle keys are written here; registration data is never touched by this screen.
+ * Subtitle appearance, plus the image source (Remote Play or one of the TV's own HDMI inputs).
+ * Only these keys are written here; registration data is never touched by this screen.
  */
 class SettingsActivity : Activity() {
 
@@ -64,15 +65,14 @@ class SettingsActivity : Activity() {
         addToggle(root, R.string.set_roi,
             { settings.roiEnabled }, { settings.roiEnabled = it })
 
+        addHdmiSelector(root)
+
         root.addView(TextView(this).apply {
             text = getString(R.string.section_tts)
             setTextColor(Color.parseColor("#1E90FF"))
             textSize = 20f
             setPadding(0, dp(16), 0, dp(4))
         })
-        addToggle(root, R.string.set_hdmi_enabled,
-            { settings.hdmiFeatureEnabled }, { settings.hdmiFeatureEnabled = it })
-
         addToggle(root, R.string.set_tts_enabled,
             { settings.ttsEnabled }, { settings.ttsEnabled = it })
         addStepper(root, R.string.set_tts_speed, 50, 200, 10,
@@ -223,6 +223,50 @@ class SettingsActivity : Activity() {
         parent.addView(button, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(52)
         ).apply { topMargin = dp(6) })
+    }
+
+    /**
+     * Picks between Remote Play and one of the TV's own HDMI passthrough inputs, listed live via
+     * [HdmiInputs.list] (android.media.tv.TvInputManager) — not a fixed "HDMI 1..4", since the
+     * real number and order depend entirely on what this specific TV reports.
+     */
+    private fun addHdmiSelector(parent: LinearLayout) {
+        parent.addView(TextView(this).apply {
+            text = getString(R.string.label_image_source)
+            setTextColor(Color.parseColor("#1E90FF"))
+            textSize = 20f
+            setPadding(0, dp(16), 0, dp(4))
+        })
+        parent.addView(TextView(this).apply {
+            text = getString(R.string.hdmi_help)
+            setTextColor(Color.parseColor("#AABBCC"))
+            textSize = 13f
+            setPadding(0, 0, 0, dp(8))
+        })
+
+        val inputs = HdmiInputs.list(this)
+        val options = listOf(0 to getString(R.string.source_remote_play)) +
+            inputs.map { it.port to it.label }
+
+        for ((port, label) in options) {
+            val btn = Button(this).apply {
+                text = label
+                isFocusable = true
+                setOnClickListener { settings.hdmiPort = port; refresh() }
+            }
+            refreshers.add { btn.isEnabled = settings.hdmiPort != port }
+            parent.addView(btn, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)
+            ).apply { topMargin = dp(4) })
+        }
+        if (inputs.isEmpty()) {
+            parent.addView(TextView(this).apply {
+                text = getString(R.string.hdmi_none_found)
+                setTextColor(Color.parseColor("#AABBCC"))
+                textSize = 13f
+                setPadding(0, dp(4), 0, dp(4))
+            })
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

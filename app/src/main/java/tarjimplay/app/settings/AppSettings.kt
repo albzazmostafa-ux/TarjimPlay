@@ -73,16 +73,6 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("sub_cover", false)
         set(v) = prefs.edit().putBoolean("sub_cover", v).apply()
 
-    /** Enables the native TV HDMI input mode. Kept separate from Remote Play registration. */
-    var hdmiFeatureEnabled: Boolean
-        get() = prefs.getBoolean("hdmi_feature_enabled", true)
-        set(v) = prefs.edit().putBoolean("hdmi_feature_enabled", v).apply()
-
-    /** Last selected HDMI input number (sorted TV input order), 0 means automatic selection. */
-    var hdmiPort: Int
-        get() = prefs.getInt("hdmi_port", 0)
-        set(v) = prefs.edit().putInt("hdmi_port", v.coerceIn(0, 4)).apply()
-
     /** Reads the Arabic translation aloud. Off by default: it is a new, optional feature. */
     var ttsEnabled: Boolean
         get() = prefs.getBoolean("tts_enabled", false)
@@ -92,4 +82,12 @@ class AppSettings(context: Context) {
     var ttsSpeed: Float
         get() = prefs.getFloat("tts_speed", 1.0f)
         set(v) = prefs.edit().putFloat("tts_speed", v).apply()
+    /**
+     * Image source for the game screen. 0 = Remote Play over the network (default).
+     * 1 = USB HDMI capture card (see docs/FIXES_v1.9.md for what this does and does not mean —
+     * it is not a way to read the TV's own built-in HDMI ports, only a separate USB dongle).
+     */
+    var hdmiPort: Int
+        get() = prefs.getInt("hdmi_port", 0)
+        set(v) = prefs.edit().putInt("hdmi_port", v).apply()
 }
