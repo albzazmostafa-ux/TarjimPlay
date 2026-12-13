@@ -46,7 +46,13 @@ class Narrator(private val context: Context) {
         handler.post {
             if (closed) return@post
             try {
-                val vits = OfflineTtsVitsModelConfig(
+                // Named-arg construction (not OfflineTtsModelConfig().apply { vits = ... }):
+                // a local variable named the same as the property being assigned inside apply{}
+                // made Kotlin's compiler read "vits = vits" as reassigning this function's own
+                // local val to itself ("'val' cannot be reassigned") instead of setting the
+                // receiver's property — renaming would have fixed it too, but calling the real
+                // constructor directly removes the whole class of ambiguity.
+                val vitsConfig = OfflineTtsVitsModelConfig(
                     model = ASSET_MODEL,
                     lexicon = "",
                     tokens = ASSET_TOKENS,
@@ -56,11 +62,8 @@ class Narrator(private val context: Context) {
                     noiseScaleW = 0.8f,
                     lengthScale = 1.0f,
                 )
-                val modelConfig = OfflineTtsModelConfig().apply { vits = vits }
-                val config = OfflineTtsConfig().apply {
-                    model = modelConfig
-                    maxNumSentences = 1
-                }
+                val modelConfig = OfflineTtsModelConfig(vits = vitsConfig)
+                val config = OfflineTtsConfig(model = modelConfig, maxNumSentences = 1)
                 val engine = OfflineTts(context.assets, config)
                 if (engine.sampleRate() <= 0) throw IllegalStateException("model reported sampleRate<=0")
                 tts = engine

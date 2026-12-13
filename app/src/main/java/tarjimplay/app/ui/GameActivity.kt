@@ -176,7 +176,8 @@ class GameActivity : Activity() {
         HdmiInputs.remember(this, choice.inputId)
 
         val t = HdmiFrameTapper(
-            view = source.view,
+            sourceView = source.view,
+            window = window,
             intervalMs = 500L,
             onFrame = { bitmap -> pipe.processFrame(bitmap, SystemClock.elapsedRealtime()) },
             onFailure = { code -> AppLog.e(TAG, "HDMI frame copy failed, code=$code") },
@@ -192,9 +193,11 @@ class GameActivity : Activity() {
         val speakTranslation: (String) -> Unit = if (settings.ttsEnabled) {
             val speed = settings.ttsSpeed
             val voice = Narrator(this).also { narrator = it }
-            { text -> voice.speak(text, speed) }
+            val speakFn: (String) -> Unit = { text -> voice.speak(text, speed) }
+            speakFn
         } else {
-            {}
+            val noOp: (String) -> Unit = {}
+            noOp
         }
 
         val mlTranslator = MlKitTranslator(this)
