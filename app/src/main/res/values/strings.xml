@@ -78,4 +78,5 @@
 
 هذا المسار لا يحتاج اقتران PS5 أو اتصال شبكة إطلاقاً، فإن تعذّر الاقتران مع PS5 يمكن تجربته بديلاً.</string>
     <string name="hdmi_none_found">لم يُعثر على أي مدخل HDMI قابل للعرض على هذا التلفاز</string>
+    <string name="status_hdmi_active">مصدر الصورة: HDMI (اضغط اتصال للعرض مباشرة)</string>
 </resources>

@@ -2,6 +2,7 @@ package tarjimplay.app.ui
 
 import android.app.Activity
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
@@ -229,6 +230,11 @@ class SettingsActivity : Activity() {
      * Picks between Remote Play and one of the TV's own HDMI passthrough inputs, listed live via
      * [HdmiInputs.list] (android.media.tv.TvInputManager) — not a fixed "HDMI 1..4", since the
      * real number and order depend entirely on what this specific TV reports.
+     *
+     * Styling only (per request): unfocused rows are a calm, uniform dark background so they
+     * stop blending into a wash of light-gray bars; the focused row gets a bold, unmistakable
+     * color fill, a white border, and a left-side marker, via setOnFocusChangeListener — this
+     * does not touch settings.hdmiPort or any click behavior, only how each row is drawn.
      */
     private fun addHdmiSelector(parent: LinearLayout) {
         parent.addView(TextView(this).apply {
@@ -254,10 +260,18 @@ class SettingsActivity : Activity() {
                 isFocusable = true
                 setOnClickListener { settings.hdmiPort = port; refresh() }
             }
-            refreshers.add { btn.isEnabled = settings.hdmiPort != port }
+            styleSourceOption(btn)
+            // The currently active choice stays marked with a checkmark in its own text,
+            // instead of relying on the default disabled/dimmed look — the custom background
+            // below now controls color on its own, so that old signal would otherwise be lost.
+            refreshers.add {
+                val active = settings.hdmiPort == port
+                btn.isEnabled = !active
+                btn.text = if (active) "$label  \u2713" else label
+            }
             parent.addView(btn, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)
-            ).apply { topMargin = dp(4) })
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(52)
+            ).apply { topMargin = dp(6) })
         }
         if (inputs.isEmpty()) {
             parent.addView(TextView(this).apply {
@@ -266,6 +280,51 @@ class SettingsActivity : Activity() {
                 textSize = 13f
                 setPadding(0, dp(4), 0, dp(4))
             })
+        }
+    }
+
+    /**
+     * Applies the focused/unfocused look requested for the image-source rows:
+     * - Unfocused: dark, calm background (#151921) with light gray-white text (#E2E8F0).
+     * - Focused: vivid blue fill (#1D4ED8) with a 2dp white border, bold pure-white text
+     *   (#FFFFFF), and a white side marker on the start edge, shown only while focused.
+     */
+    private fun styleSourceOption(button: Button) {
+        val cornerRadius = dp(6).toFloat()
+
+        val unfocusedBackground = GradientDrawable().apply {
+            setColor(Color.parseColor("#151921"))
+            this.cornerRadius = cornerRadius
+        }
+        val focusedBackground = GradientDrawable().apply {
+            setColor(Color.parseColor("#1D4ED8"))
+            setStroke(dp(2), Color.parseColor("#FFFFFF"))
+            this.cornerRadius = cornerRadius
+        }
+        val focusMarker = GradientDrawable().apply {
+            setColor(Color.parseColor("#FFFFFF"))
+            setSize(dp(4), dp(28))
+        }
+
+        fun showUnfocused() {
+            button.background = unfocusedBackground
+            button.setTextColor(Color.parseColor("#E2E8F0"))
+            button.typeface = Typeface.DEFAULT
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, null, null)
+            button.compoundDrawablePadding = 0
+        }
+
+        fun showFocused() {
+            button.background = focusedBackground
+            button.setTextColor(Color.parseColor("#FFFFFF"))
+            button.typeface = Typeface.DEFAULT_BOLD
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(focusMarker, null, null, null)
+            button.compoundDrawablePadding = dp(10)
+        }
+
+        showUnfocused()
+        button.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) showFocused() else showUnfocused()
         }
     }
 
