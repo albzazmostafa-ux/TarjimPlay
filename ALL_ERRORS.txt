@@ -1,4 +1,0 @@
-BUILD NOT RUN IN THIS WORKSPACE.
-Reason: Gradle executable and Android SDK are not installed in this environment.
-Static checks completed: all 14 Android XML resources parsed; every static XML Button uses the focus selectors; HDMI activity declaration and button wiring verified; project version remains 1.9.0-dev.
-A real Android APK build is still required. The GitHub Actions workflow now uploads ALL_ERRORS.txt and the full build-log.txt after each run.

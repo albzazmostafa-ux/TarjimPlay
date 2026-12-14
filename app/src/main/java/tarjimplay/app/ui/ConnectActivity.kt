@@ -26,9 +26,6 @@ class ConnectActivity : Activity() {
 
         findViewById<Button>(R.id.btnConnect).setOnClickListener { startConnect() }
         findViewById<Button>(R.id.btnRegister).setOnClickListener { openRegister() }
-        findViewById<Button>(R.id.btnHdmi).setOnClickListener {
-            startActivity(Intent(this, HdmiActivity::class.java))
-        }
         findViewById<Button>(R.id.btnSettings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
@@ -45,12 +42,29 @@ class ConnectActivity : Activity() {
         if (settings.hostIp.isNotEmpty() && editIp.text.isNullOrEmpty()) {
             editIp.setText(settings.hostIp)
         }
-        tvStatus.setText(
-            if (settings.isRegistered) R.string.status_registered else R.string.status_not_registered
-        )
+        tvStatus.text = if (settings.hdmiPort > 0) {
+            // Makes it obvious why the IP field below no longer matters: a source other than
+            // Remote Play is active, chosen from Settings. Pressing "اتصال" here now skips
+            // straight to it without touching the IP or registration fields at all.
+            getString(R.string.status_hdmi_active)
+        } else if (settings.isRegistered) {
+            getString(R.string.status_registered)
+        } else {
+            getString(R.string.status_not_registered)
+        }
     }
 
     private fun startConnect() {
+        // HDMI mode does not talk to PS5 over the network at all, so it must skip the IP and
+        // registration checks below entirely — those only apply to Remote Play. The settings
+        // screen only *saves* which source is chosen; this button is what actually used to
+        // ignore that choice and always demand an IP/registration regardless, which is why
+        // picking any HDMI option here previously had no visible effect at all.
+        if (settings.hdmiPort > 0) {
+            startActivity(Intent(this, GameActivity::class.java))
+            return
+        }
+
         val ip = editIp.text.toString().trim()
         if (!RegistrationInput.isIpv4(ip)) {
             tvStatus.setText(R.string.err_ip)
