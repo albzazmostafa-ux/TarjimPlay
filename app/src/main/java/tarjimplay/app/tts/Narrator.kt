@@ -46,13 +46,7 @@ class Narrator(private val context: Context) {
         handler.post {
             if (closed) return@post
             try {
-                // Named-arg construction (not OfflineTtsModelConfig().apply { vits = ... }):
-                // a local variable named the same as the property being assigned inside apply{}
-                // made Kotlin's compiler read "vits = vits" as reassigning this function's own
-                // local val to itself ("'val' cannot be reassigned") instead of setting the
-                // receiver's property — renaming would have fixed it too, but calling the real
-                // constructor directly removes the whole class of ambiguity.
-                val vitsConfig = OfflineTtsVitsModelConfig(
+                val vits = OfflineTtsVitsModelConfig(
                     model = ASSET_MODEL,
                     lexicon = "",
                     tokens = ASSET_TOKENS,
@@ -62,8 +56,11 @@ class Narrator(private val context: Context) {
                     noiseScaleW = 0.8f,
                     lengthScale = 1.0f,
                 )
-                val modelConfig = OfflineTtsModelConfig(vits = vitsConfig)
-                val config = OfflineTtsConfig(model = modelConfig, maxNumSentences = 1)
+                val modelConfig = OfflineTtsModelConfig(vits = vits)
+                val config = OfflineTtsConfig().apply {
+                    model = modelConfig
+                    maxNumSentences = 1
+                }
                 val engine = OfflineTts(context.assets, config)
                 if (engine.sampleRate() <= 0) throw IllegalStateException("model reported sampleRate<=0")
                 tts = engine
@@ -77,23 +74,9 @@ class Narrator(private val context: Context) {
         }
     }
 
-    /**
-     * Queues [text] to be read aloud at the given [speed] (1.0 = normal). Safe to call often.
-     *
-     * Fix: whatever is currently playing is stopped right here, on the caller's thread, the
-     * instant a newer line arrives — not queued behind it. The previous version only recorded
-     * the new text and posted a runnable to the single worker thread; if that thread was still
-     * deep inside the native generate() call or inside the post-playback sleep for the *older*
-     * line, the new runnable simply waited its turn, so the old line kept playing to the end
-     * before the new one ever started. Stopping playback here closes that gap. The remaining
-     * case — a new line arriving while the old one is still being *synthesized* (so nothing is
-     * playing yet to stop) — is closed by the pendingText recheck in [speak]'s posted runnable:
-     * a stale synthesis result is discarded instead of played if a newer request is already
-     * waiting by the time it completes.
-     */
+    /** Queues [text] to be read aloud at the given [speed] (1.0 = normal). Safe to call often. */
     fun speak(text: String, speed: Float) {
         if (closed || text.isBlank()) return
-        currentTrack.getAndSet(null)?.let { safeRelease(it) }
         pendingText.set(text)
         handler.post {
             val toSpeak = pendingText.getAndSet(null) ?: return@post
@@ -104,10 +87,7 @@ class Narrator(private val context: Context) {
             }
             try {
                 val audio = engine.generate(toSpeak, 0, speed.coerceIn(0.5f, 2.0f))
-                // A newer line may have arrived while this one was being synthesized — if so,
-                // it is already waiting in pendingText, so this now-stale result is dropped
-                // instead of being played out of order.
-                if (!closed && pendingText.get() == null) playBlocking(audio.samples, audio.sampleRate)
+                if (!closed) playBlocking(audio.samples, audio.sampleRate)
             } catch (e: Throwable) {
                 AppLog.e(TAG, "generate() failed", e)
             }
