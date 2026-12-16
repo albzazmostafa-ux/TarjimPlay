@@ -27,7 +27,7 @@ import tarjimplay.app.pipeline.Pipeline
 import tarjimplay.app.remoteplay.ChiakiSession
 import tarjimplay.app.remoteplay.FrameTapper
 import tarjimplay.app.settings.AppSettings
-import tarjimplay.app.translate.MlKitTranslator
+import tarjimplay.app.translate.HybridTranslator
 import tarjimplay.app.tts.Narrator
 import tarjimplay.core.ArabicText
 import tarjimplay.core.Roi
@@ -107,7 +107,7 @@ class GameActivity : Activity() {
             noSpeech
         }
 
-        val mlTranslator = MlKitTranslator(this)
+        val mlTranslator = HybridTranslator(this)
         val pipe = Pipeline(
             ocr        = MlKitOcrEngine(),
             memory     = TranslationMemory(),
@@ -209,7 +209,7 @@ class GameActivity : Activity() {
         }
     }
 
-    private fun showOcrStatus(lines: List<String>, translator: MlKitTranslator) {
+    private fun showOcrStatus(lines: List<String>, translator: HybridTranslator) {
         if (!translator.isReady) {
             tvStatus.setText(R.string.status_model_loading)
         } else if (lines.isNotEmpty()) {
