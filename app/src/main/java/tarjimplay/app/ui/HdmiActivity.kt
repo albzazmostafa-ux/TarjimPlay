@@ -131,9 +131,14 @@ class HdmiActivity : Activity() {
     private fun startProcessing() {
         if (shutDown.get() || pipeline != null) return
         val speak: (String) -> Unit = if (settings.ttsEnabled) {
+            val speed = settings.ttsSpeed
             val voice = Narrator(this).also { narrator = it }
-            { text -> voice.speak(text, settings.ttsSpeed) }
-        } else { _ -> }
+            val speakAction: (String) -> Unit = { text: String -> voice.speak(text, speed) }
+            speakAction
+        } else {
+            val noSpeech: (String) -> Unit = { _ -> }
+            noSpeech
+        }
         val translator = HybridTranslator(this)
         val pipe = Pipeline(
             ocr = MlKitOcrEngine(),
