@@ -46,7 +46,6 @@
     <string name="status_found_count">تم العثور على %1$d جهاز</string>
 
     <string name="btn_settings">الإعدادات</string>
-    <string name="btn_hdmi">HDMI</string>
     <string name="key_backspace">حذف</string>
     <string name="key_clear">مسح</string>
     <string name="title_settings">الإعدادات</string>
@@ -69,4 +68,17 @@
     <string name="section_tts">نطق الترجمة بالصوت</string>
     <string name="set_tts_enabled">قراءة الترجمة صوتياً</string>
     <string name="set_tts_speed">سرعة النطق (%)</string>
+    <string name="status_hdmi_connecting">جارٍ الاتصال بمدخل HDMI…</string>
+    <string name="status_hdmi_not_found">مدخل HDMI المختار لم يعد متاحاً</string>
+    <string name="status_hdmi_input_error">تعذّر عرض مدخل HDMI</string>
+    <string name="status_hdmi_source_error">خطأ في مصدر HDMI</string>
+    <string name="label_image_source">مصدر الصورة</string>
+    <string name="source_remote_play">Remote Play (عبر الشبكة)</string>
+    <string name="hdmi_help">يعرض هذا مدخل HDMI الفعلي في التلفاز نفسه (وليس بطاقة التقاط). يحتاج أن يبلّغ نظام Android TV عن مدخل HDMI قابل للعرض — بعض أجهزة التلفاز لا تدعم هذا، وهذا لا يمكن معرفته إلا بالتجربة.
+
+هذا المسار لا يحتاج اقتران PS5 أو اتصال شبكة إطلاقاً، فإن تعذّر الاقتران مع PS5 يمكن تجربته بديلاً.</string>
+    <string name="hdmi_none_found">لم يُعثر على أي مدخل HDMI قابل للعرض على هذا التلفاز</string>
+    <string name="status_hdmi_active">مصدر الصورة: HDMI (اضغط اتصال للعرض مباشرة)</string>
+    <string name="btn_hdmi_quick">اتصال عبر HDMI (تلقائي)</string>
+    <string name="status_hdmi_quick_none">لم يُعثر على أي مدخل HDMI على هذا التلفاز</string>
 </resources>
