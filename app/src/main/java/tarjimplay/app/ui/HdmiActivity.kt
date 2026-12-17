@@ -86,9 +86,6 @@ class HdmiActivity : Activity() {
         controls.addView(Button(this).apply {
             text = "رجوع"; isFocusable = true; setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(dp(150), dp(50)).apply { marginEnd = dp(10) })
-        controls.addView(Button(this).apply {
-            text = "اختيار HDMI"; isFocusable = true; setOnClickListener { showPortChoices(root) }
-        }, LinearLayout.LayoutParams(dp(190), dp(50)))
         root.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
 
         subtitleBox = LinearLayout(this).apply {
@@ -119,12 +116,18 @@ class HdmiActivity : Activity() {
         root.addView(subtitleBox, subtitleParams)
         setContentView(root)
 
+        // This build is intentionally locked to the TV's HDMI 1 input.
+        // Sort by the Android TV input label (not arbitrary component ID order).
         inputs = findHdmiInputs()
-        AppLog.i(TAG, "HDMI passthrough inputs=${inputs.map { it.id }}")
+        inputs.forEach { input ->
+            AppLog.i(TAG, "HDMI discovered label=${input.loadLabel(this)} id=${input.id}")
+        }
         if (inputs.isEmpty()) {
             showStatus("لم يعثر التلفاز على مداخل HDMI عبر نظام TV Input")
         } else {
-            tune(settings.hdmiPort.coerceIn(1, inputs.size))
+            settings.hdmiPort = 1
+            showStatus("تم تثبيت التطبيق على HDMI 1")
+            tune(1)
         }
     }
 
@@ -178,57 +181,28 @@ class HdmiActivity : Activity() {
         val manager = getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager ?: return emptyList()
         return manager.getTvInputList().filter {
             it.getType() == TvInputInfo.TYPE_HDMI && it.isPassthroughInput()
-        }.sortedBy { it.id }
+        }.sortedBy { it.loadLabel(this).toString().lowercase() }
     }
 
     private fun tune(port: Int) {
         val manager = getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager
-        if (manager == null || port !in 1..inputs.size) {
-            showStatus("مدخل HDMI غير متاح"); return
+        if (manager == null || port != 1 || inputs.isEmpty()) {
+            showStatus("هذا الإصدار مخصص لمدخل HDMI 1 فقط"); return
         }
-        val input = inputs[port - 1]
+        val input = inputs[0]
         val state = manager.getInputState(input.id)
-        AppLog.i(TAG, "tune HDMI $port id=${input.id} state=$state")
+        AppLog.i(TAG, "tune locked HDMI 1 label=${input.loadLabel(this)} id=${input.id} state=$state")
         if (state != TvInputManager.INPUT_STATE_CONNECTED) {
-            showStatus("HDMI $port غير متصل حسب نظام التلفاز"); return
+            showStatus("HDMI 1 غير متصل حسب نظام التلفاز"); return
         }
-        settings.hdmiPort = port
-        showStatus("جارٍ فتح HDMI $port…")
+        settings.hdmiPort = 1
+        showStatus("جارٍ فتح HDMI 1…")
         try {
             tvView.tune(input.id, TvContract.buildChannelUriForPassthroughInput(input.id))
         } catch (e: RuntimeException) {
             AppLog.e(TAG, "TvView.tune failed for ${input.id}", e)
-            showStatus("فشل فتح HDMI $port: ${e.message ?: "خطأ"}")
+            showStatus("فشل فتح HDMI 1: ${e.message ?: "خطأ"}")
         }
-    }
-
-    private fun showPortChoices(root: FrameLayout) {
-        val manager = getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager ?: return
-        val overlay = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            setPadding(dp(32), dp(24), dp(32), dp(24)); setBackgroundColor(0xF2050B14.toInt())
-        }
-        overlay.addView(TextView(this).apply {
-            text = "اختر مدخل HDMI"; textSize = 24f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
-        inputs.forEachIndexed { index, input ->
-            val port = index + 1
-            val connected = manager.getInputState(input.id) == TvInputManager.INPUT_STATE_CONNECTED
-            overlay.addView(Button(this).apply {
-                text = "HDMI $port${if (connected) " — متصل" else " — غير متصل"}"
-                isFocusable = true; isEnabled = connected
-                setOnClickListener {
-                    root.removeView(overlay)
-                    panel.visibility = View.VISIBLE
-                    tune(port)
-                }
-            }, LinearLayout.LayoutParams(dp(320), dp(54)).apply { bottomMargin = dp(8) })
-        }
-        overlay.addView(Button(this).apply {
-            text = "إلغاء"; isFocusable = true; setOnClickListener { root.removeView(overlay) }
-        }, LinearLayout.LayoutParams(dp(320), dp(50)))
-        root.addView(overlay, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-        overlay.requestFocus()
     }
 
     private fun showStatus(message: String) {
