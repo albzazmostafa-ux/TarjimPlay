@@ -32,9 +32,10 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
         android:layout_gravity="bottom" android:gravity="end|center_vertical"
         android:padding="8dp">
-        <Button android:id="@+id/btnStop" android:layout_width="wrap_content"
+        <Button
+        android:textColor="@color/button_text"
+        android:background="@drawable/bg_button_focus" android:id="@+id/btnStop" android:layout_width="wrap_content"
             android:layout_height="40dp" android:text="@string/btn_stop"
-            android:textSize="14sp" android:backgroundTint="#AA333333"
-            android:textColor="@color/text_secondary" android:focusable="true"/>
+            android:textSize="14sp" android:focusable="true"/>
     </LinearLayout>
 </FrameLayout>
