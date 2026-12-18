@@ -69,4 +69,6 @@
     <string name="section_tts">نطق الترجمة بالصوت</string>
     <string name="set_tts_enabled">قراءة الترجمة صوتياً</string>
     <string name="set_tts_speed">سرعة النطق (%)</string>
+    <string name="accessibility_service_label">TarjimPlay HDMI screenshot test</string>
+    <string name="accessibility_service_description">خدمة اختبار التقاط صورة الشاشة لمدخل HDMI 1 داخل TarjimPlay. لا تقرأ محتوى النوافذ ولا ترسل الصور إلى الإنترنت.</string>
 </resources>

@@ -3,6 +3,7 @@ package tarjimplay.app.ui
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
 import android.media.tv.TvContract
 import android.media.tv.TvInputInfo
@@ -13,13 +14,17 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
+import android.content.Intent
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import tarjimplay.app.AppLog
+import tarjimplay.app.capture.AccessibilityCaptureService
 import tarjimplay.app.ocr.MlKitOcrEngine
 import tarjimplay.app.pipeline.Pipeline
 import tarjimplay.app.remoteplay.WindowFrameTapper
@@ -40,6 +45,8 @@ class HdmiActivity : Activity() {
     private lateinit var subtitleBox: LinearLayout
     private lateinit var subtitleText: TextView
     private lateinit var panel: LinearLayout
+    private lateinit var capturePreview: ImageView
+    private var lastCapture: Bitmap? = null
     private lateinit var inputs: List<TvInputInfo>
     private lateinit var settings: AppSettings
 
@@ -60,8 +67,7 @@ class HdmiActivity : Activity() {
             override fun onConnectionFailed(inputId: String) = showStatus("تعذر الاتصال بمدخل HDMI")
             override fun onDisconnected(inputId: String) = showStatus("انقطع اتصال مدخل HDMI")
             override fun onVideoAvailable(inputId: String) {
-                showStatus("تم عرض إشارة HDMI — جارٍ تشغيل الترجمة")
-                startProcessing()
+                showStatus("تم عرض إشارة HDMI 1 — اضغط اختبار Accessibility")
                 mainHandler.removeCallbacks(hidePanel)
                 mainHandler.postDelayed(hidePanel, 3500L)
             }
@@ -84,9 +90,42 @@ class HdmiActivity : Activity() {
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         panel.addView(controls)
         controls.addView(Button(this).apply {
+            text = "إعدادات Accessibility"
+            isFocusable = true
+            setOnClickListener {
+                try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                catch (error: Throwable) { showStatus("تعذّر فتح إعدادات إمكانية الوصول: ${error.message}") }
+            }
+        }, LinearLayout.LayoutParams(dp(220), dp(50)).apply { marginEnd = dp(10) })
+        controls.addView(Button(this).apply {
+            text = "اختبار التقاط الصورة"
+            isFocusable = true
+            setOnClickListener {
+                panel.visibility = View.GONE
+                mainHandler.postDelayed({
+                    if (!AccessibilityCaptureService.requestOneShot()) {
+                        showStatus("الخدمة غير مفعّلة. افتح إعدادات Accessibility وفعّل TarjimPlay.")
+                        panel.visibility = View.VISIBLE
+                    } else {
+                        showStatus("جارٍ التقاط صورة الشاشة عبر Accessibility…")
+                    }
+                }, 900L)
+            }
+        }, LinearLayout.LayoutParams(dp(220), dp(50)).apply { marginEnd = dp(10) })
+        controls.addView(Button(this).apply {
             text = "رجوع"; isFocusable = true; setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(dp(150), dp(50)).apply { marginEnd = dp(10) })
+        }, LinearLayout.LayoutParams(dp(130), dp(50)))
         root.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+
+        capturePreview = ImageView(this).apply {
+            visibility = View.GONE
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(0xDD101820.toInt())
+            contentDescription = "معاينة صورة الالتقاط"
+        }
+        root.addView(capturePreview, FrameLayout.LayoutParams(
+            dp(360), dp(203), Gravity.BOTTOM or Gravity.END
+        ).apply { marginEnd = dp(18); bottomMargin = dp(18) })
 
         subtitleBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -115,6 +154,30 @@ class HdmiActivity : Activity() {
         ).apply { bottomMargin = dp(52) }
         root.addView(subtitleBox, subtitleParams)
         setContentView(root)
+        AccessibilityCaptureService.resultListener = { bitmap, message ->
+            showStatus(message)
+            if (bitmap != null && !isFinishing) {
+                try {
+                    lastCapture?.recycle()
+                    lastCapture = bitmap
+                    capturePreview.setImageBitmap(bitmap)
+                    capturePreview.visibility = View.VISIBLE
+                    val file = java.io.File(cacheDir, "accessibility_hdmi1_test.png")
+                    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    val luma = sampledLuma(bitmap)
+                    AppLog.i(TAG, "Accessibility frame saved=${file.name}, size=${bitmap.width}x${bitmap.height}, meanLuma=${"%.1f".format(luma)}")
+                    showStatus(if (luma < 3.0) {
+                        "وصلت صورة Accessibility لكنها سوداء تقريباً — HDMI قد لا يكون قابلاً للالتقاط"
+                    } else {
+                        "نجح التقاط صورة غير سوداء من الشاشة. افحص المعاينة."
+                    })
+                } catch (error: Throwable) {
+                    AppLog.e(TAG, "Could not display/save Accessibility screenshot", error)
+                    showStatus("تم الالتقاط لكن فشلت المعاينة: ${error.message}")
+                }
+            }
+            panel.visibility = View.VISIBLE
+        }
 
         // This build is intentionally locked to the TV's HDMI 1 input.
         // Sort by the Android TV input label (not arbitrary component ID order).
@@ -177,6 +240,22 @@ class HdmiActivity : Activity() {
         AppLog.i(TAG, "HDMI OCR/translation pipeline started")
     }
 
+    private fun sampledLuma(bitmap: Bitmap): Double {
+        var sum = 0L
+        var count = 0
+        for (yi in 0 until 5) for (xi in 0 until 8) {
+            val x = ((xi + 0.5) * bitmap.width / 8).toInt().coerceIn(0, bitmap.width - 1)
+            val y = ((yi + 0.5) * bitmap.height / 5).toInt().coerceIn(0, bitmap.height - 1)
+            val pixel = bitmap.getPixel(x, y)
+            val r = (pixel shr 16) and 0xff
+            val g = (pixel shr 8) and 0xff
+            val b = pixel and 0xff
+            sum += (299 * r + 587 * g + 114 * b) / 1000
+            count++
+        }
+        return if (count == 0) 0.0 else sum.toDouble() / count
+    }
+
     private fun findHdmiInputs(): List<TvInputInfo> {
         val manager = getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager ?: return emptyList()
         return manager.getTvInputList().filter {
@@ -235,8 +314,11 @@ class HdmiActivity : Activity() {
     }
 
     override fun onDestroy() {
+        AccessibilityCaptureService.resultListener = null
         shutdown()
         if (::tvView.isInitialized) tvView.reset()
+        lastCapture?.recycle()
+        lastCapture = null
         super.onDestroy()
     }
 
