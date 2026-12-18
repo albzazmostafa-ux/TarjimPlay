@@ -1,0 +1,14 @@
+TarjimPlay HDMI 1 Accessibility Test UI — 1.9.1-dev
+
+Changes:
+- Enlarged the captured screenshot preview to occupy the main viewing area.
+- Added a clear result panel with separate outcomes for screenshot failure, black image, and non-black image received.
+- Added an 8-second timeout so the test cannot remain indefinitely in a waiting state.
+- Added explicit user confirmation buttons: “Yes, this is the PS5 image” and “No, this is not the PS5 image”.
+- Added retry and hide-preview controls.
+- Kept the app locked to HDMI 1 and did not change the translation pipeline.
+
+Important limitation:
+Android Accessibility screenshot success only proves that Android returned a display screenshot.
+A non-black image alone does not prove that the HDMI video plane was captured. The app therefore asks the user to inspect the actual preview and confirm whether it shows the PS5 picture. The app does not claim automatic HDMI-source recognition.
+APK build was not run in this environment because Gradle and the Android SDK are not installed.

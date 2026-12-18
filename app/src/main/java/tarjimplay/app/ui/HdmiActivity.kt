@@ -46,7 +46,21 @@ class HdmiActivity : Activity() {
     private lateinit var subtitleText: TextView
     private lateinit var panel: LinearLayout
     private lateinit var capturePreview: ImageView
+    private lateinit var resultPanel: LinearLayout
+    private lateinit var resultTitle: TextView
+    private lateinit var resultDetails: TextView
     private var lastCapture: Bitmap? = null
+    private var capturePending = false
+    private val captureTimeout = Runnable {
+        if (capturePending && !isFinishing) {
+            capturePending = false
+            showCaptureResult(
+                "لم تصل نتيجة الالتقاط",
+                "انتهت مهلة الانتظار. هذا لا يثبت أن HDMI فشل؛ قد تكون خدمة Accessibility لم تُرجع صورة.",
+                Color.rgb(255, 190, 70)
+            )
+        }
+    }
     private lateinit var inputs: List<TvInputInfo>
     private lateinit var settings: AppSettings
 
@@ -101,13 +115,23 @@ class HdmiActivity : Activity() {
             text = "اختبار التقاط الصورة"
             isFocusable = true
             setOnClickListener {
+                if (capturePending) return@setOnClickListener
+                capturePending = true
+                resultPanel.visibility = View.GONE
+                capturePreview.visibility = View.GONE
                 panel.visibility = View.GONE
+                showStatus("جارٍ التقاط صورة الشاشة… انتظر 8 ثوانٍ")
+                mainHandler.removeCallbacks(captureTimeout)
+                mainHandler.postDelayed(captureTimeout, 8000L)
                 mainHandler.postDelayed({
                     if (!AccessibilityCaptureService.requestOneShot()) {
-                        showStatus("الخدمة غير مفعّلة. افتح إعدادات Accessibility وفعّل TarjimPlay.")
-                        panel.visibility = View.VISIBLE
-                    } else {
-                        showStatus("جارٍ التقاط صورة الشاشة عبر Accessibility…")
+                        mainHandler.removeCallbacks(captureTimeout)
+                        capturePending = false
+                        showCaptureResult(
+                            "فشل الاختبار: الخدمة غير مفعّلة",
+                            "افتح إعدادات Accessibility وفعّل خدمة TarjimPlay، ثم أعد الاختبار.",
+                            Color.RED
+                        )
                     }
                 }, 900L)
             }
@@ -120,12 +144,93 @@ class HdmiActivity : Activity() {
         capturePreview = ImageView(this).apply {
             visibility = View.GONE
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(0xDD101820.toInt())
-            contentDescription = "معاينة صورة الالتقاط"
+            setBackgroundColor(0xFF050B14.toInt())
+            contentDescription = "معاينة صورة الالتقاط من Accessibility"
         }
         root.addView(capturePreview, FrameLayout.LayoutParams(
-            dp(360), dp(203), Gravity.BOTTOM or Gravity.END
-        ).apply { marginEnd = dp(18); bottomMargin = dp(18) })
+            -1, -1, Gravity.CENTER
+        ).apply {
+            leftMargin = dp(28); rightMargin = dp(28)
+            topMargin = dp(150); bottomMargin = dp(150)
+        })
+
+        resultPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(14), dp(20), dp(14))
+            background = GradientDrawable().apply {
+                setColor(0xEE07111F.toInt())
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(2), 0xFF5B7595.toInt())
+            }
+            visibility = View.GONE
+        }
+        resultTitle = TextView(this).apply {
+            text = "نتيجة اختبار الالتقاط"
+            setTextColor(Color.WHITE); textSize = 21f
+            gravity = Gravity.CENTER
+        }
+        resultPanel.addView(resultTitle, LinearLayout.LayoutParams(-1, -2))
+        resultDetails = TextView(this).apply {
+            text = ""
+            setTextColor(Color.WHITE); textSize = 16f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(10))
+        }
+        resultPanel.addView(resultDetails, LinearLayout.LayoutParams(-1, -2))
+        val resultActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun resultButton(label: String, action: () -> Unit) {
+            resultActions.addView(Button(this).apply {
+                text = label; isFocusable = true; setOnClickListener { action() }
+            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                marginStart = dp(4); marginEnd = dp(4)
+            })
+        }
+        resultButton("نعم، هذه صورة PS5") {
+            showCaptureResult(
+                "نجاح مؤكد من المستخدم: صورة PS5",
+                "خدمة Accessibility التقطت صورة، وأكدتَ أن المعاينة تعرض PS5 عبر HDMI 1.",
+                Color.rgb(45, 190, 115)
+            )
+        }
+        resultButton("لا، ليست صورة PS5") {
+            showCaptureResult(
+                "لم نثبت التقاط HDMI",
+                "الصورة الملتقطة لا تعرض PS5. سنحتاج طريقة أخرى للوصول إلى فيديو HDMI.",
+                Color.rgb(240, 90, 80)
+            )
+        }
+        resultPanel.addView(resultActions, LinearLayout.LayoutParams(-1, -2))
+        val bottomActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        bottomActions.addView(Button(this).apply {
+            text = "إعادة الاختبار"; isFocusable = true
+            setOnClickListener {
+                resultPanel.visibility = View.GONE
+                capturePreview.visibility = View.GONE
+                panel.visibility = View.VISIBLE
+                status.text = "اضغط اختبار التقاط الصورة لإعادة المحاولة"
+            }
+        }, LinearLayout.LayoutParams(dp(190), dp(48)).apply { marginEnd = dp(8) })
+        bottomActions.addView(Button(this).apply {
+            text = "إخفاء المعاينة"; isFocusable = true
+            setOnClickListener {
+                resultPanel.visibility = View.GONE
+                capturePreview.visibility = View.GONE
+                panel.visibility = View.VISIBLE
+            }
+        }, LinearLayout.LayoutParams(dp(170), dp(48)))
+        resultPanel.addView(bottomActions, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(8)
+        })
+        root.addView(resultPanel, FrameLayout.LayoutParams(
+            -1, -2, Gravity.BOTTOM
+        ).apply { leftMargin = dp(20); rightMargin = dp(20); bottomMargin = dp(16) })
 
         subtitleBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -155,8 +260,12 @@ class HdmiActivity : Activity() {
         root.addView(subtitleBox, subtitleParams)
         setContentView(root)
         AccessibilityCaptureService.resultListener = { bitmap, message ->
+            mainHandler.removeCallbacks(captureTimeout)
+            capturePending = false
             showStatus(message)
-            if (bitmap != null && !isFinishing) {
+            if (bitmap == null) {
+                showCaptureResult("فشل التقاط الصورة", message, Color.RED)
+            } else if (!isFinishing) {
                 try {
                     lastCapture?.recycle()
                     lastCapture = bitmap
@@ -166,21 +275,27 @@ class HdmiActivity : Activity() {
                     file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
                     val luma = sampledLuma(bitmap)
                     AppLog.i(TAG, "Accessibility frame saved=${file.name}, size=${bitmap.width}x${bitmap.height}, meanLuma=${"%.1f".format(luma)}")
-                    showStatus(if (luma < 3.0) {
-                        "وصلت صورة Accessibility لكنها سوداء تقريباً — HDMI قد لا يكون قابلاً للالتقاط"
+                    if (luma < 3.0) {
+                        showCaptureResult(
+                            "فشل: الصورة سوداء تقريباً",
+                            "تم استلام صورة ${bitmap.width}×${bitmap.height} لكنها شبه سوداء. لم نثبت التقاط صورة PS5 عبر HDMI 1.",
+                            Color.RED
+                        )
                     } else {
-                        "نجح التقاط صورة غير سوداء من الشاشة. افحص المعاينة."
-                    })
+                        showCaptureResult(
+                            "وصلت صورة بنجاح — نحتاج تأكيد محتواها",
+                            "الدقة: ${bitmap.width}×${bitmap.height}\nالصورة غير سوداء. انظر إلى المعاينة أعلاه: هل ترى شاشة PS5 نفسها أم واجهة Google TV؟",
+                            Color.rgb(255, 190, 70)
+                        )
+                    }
                 } catch (error: Throwable) {
                     AppLog.e(TAG, "Could not display/save Accessibility screenshot", error)
-                    showStatus("تم الالتقاط لكن فشلت المعاينة: ${error.message}")
+                    showCaptureResult("تعذّر عرض الصورة", "وصلت نتيجة الالتقاط لكن فشل عرضها: ${error.message}", Color.RED)
                 }
             }
             panel.visibility = View.VISIBLE
         }
 
-        // This build is intentionally locked to the TV's HDMI 1 input.
-        // Sort by the Android TV input label (not arbitrary component ID order).
         inputs = findHdmiInputs()
         inputs.forEach { input ->
             AppLog.i(TAG, "HDMI discovered label=${input.loadLabel(this)} id=${input.id}")
@@ -238,6 +353,20 @@ class HdmiActivity : Activity() {
             pipe.processFrame(bitmap, SystemClock.elapsedRealtime())
         }.also { it.start() }
         AppLog.i(TAG, "HDMI OCR/translation pipeline started")
+    }
+
+    private fun showCaptureResult(title: String, details: String, accent: Int) {
+        if (!::resultPanel.isInitialized || isFinishing) return
+        resultTitle.text = title
+        resultTitle.setTextColor(accent)
+        resultDetails.text = details
+        resultPanel.visibility = View.VISIBLE
+        panel.visibility = View.GONE
+        resultPanel.post {
+            val actions = resultPanel.getChildAt(2) as? LinearLayout
+            actions?.getChildAt(0)?.requestFocus()
+        }
+        AppLog.i(TAG, "Capture test result: $title — $details")
     }
 
     private fun sampledLuma(bitmap: Bitmap): Double {
@@ -303,6 +432,7 @@ class HdmiActivity : Activity() {
     private fun shutdown() {
         if (!shutDown.compareAndSet(false, true)) return
         mainHandler.removeCallbacksAndMessages(null)
+        capturePending = false
         val t = tapper.also { tapper = null }
         val p = pipeline.also { pipeline = null }
         val n = narrator.also { narrator = null }

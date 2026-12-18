@@ -34,3 +34,10 @@ service reports a clear error on older Android versions.
 
 A successful non-black screenshot proves only that screen capture works. OCR and translation are
 intentionally not activated in this test build.
+
+## Result UI update (1.9.1-dev)
+The test now displays the returned screenshot in a large preview and reports one of:
+- screenshot failure / timeout,
+- almost-black screenshot,
+- non-black screenshot received (requires user confirmation of PS5 vs Google TV).
+The app intentionally does not infer HDMI success from non-black pixels. Confirm with the on-screen buttons whether the preview contains the PS5 picture.
