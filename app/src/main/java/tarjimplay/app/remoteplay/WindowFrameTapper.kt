@@ -4,15 +4,18 @@ import android.graphics.Bitmap
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.PixelCopy
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import tarjimplay.app.AppLog
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Samples the composed Activity window. This is the only public capture path available
- * to this TvView-based HDMI screen; some TV firmware may keep HDMI video in a protected
- * Surface and return black pixels even while the video is visible to the viewer.
- * The callback owns every bitmap passed to it.
+ * HDMI frame capture for Android TV. Try the actual SurfaceView used by TvView first;
+ * some TV vendors expose the video surface to PixelCopy even when window capture misses it.
+ * If that fails or returns a black frame, try the composed activity window as a fallback.
+ * Secure/protected HDMI surfaces can still be blocked by Android/the TV vendor.
  */
 class WindowFrameTapper(
     private val window: Window,
@@ -25,8 +28,8 @@ class WindowFrameTapper(
     private val running = AtomicBoolean(false)
     private var inFlight = false
     private var failures = 0
-    private var captured = 0L
-    private var blackFrames = 0L
+    private var successfulFrames = 0
+    private var surfaceView: SurfaceView? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -34,105 +37,112 @@ class WindowFrameTapper(
             val decor = window.decorView
             val width = decor.width
             val height = decor.height
-            if (width <= 0 || height <= 0) {
-                schedule()
-                return
+            if (width <= 0 || height <= 0) { schedule(); return }
+            if (surfaceView == null || surfaceView?.width == 0 || surfaceView?.height == 0) {
+                surfaceView = findSurfaceView(decor)
             }
             val outHeight = (outputWidth.toLong() * height / width).toInt().coerceAtLeast(1)
-            val bitmap = try {
-                Bitmap.createBitmap(outputWidth, outHeight, Bitmap.Config.ARGB_8888)
-            } catch (error: Throwable) {
-                AppLog.e(TAG, "Could not allocate HDMI frame bitmap", error)
-                schedule()
-                return
-            }
             inFlight = true
-            try {
-                PixelCopy.request(window, bitmap, { result ->
-                    inFlight = false
-                    if (!running.get()) {
-                        bitmap.recycle()
-                    } else if (result == PixelCopy.SUCCESS) {
-                        failures = 0
-                        captured++
-                        val stats = sampleLuma(bitmap)
-                        if (stats.second < 12 && stats.first < 3.0) {
-                            blackFrames++
-                            if (blackFrames <= 5 || blackFrames % 20L == 0L) {
-                                AppLog.e(TAG, "PixelCopy succeeded but frame is effectively black: " +
-                                    "meanLuma=${"%.1f".format(stats.first)} maxLuma=${stats.second} " +
-                                    "captured=$captured black=$blackFrames. HDMI surface may be protected.")
-                            }
-                            bitmap.recycle()
+            val source = surfaceView
+            if (source != null && source.width > 0 && source.height > 0) {
+                val surfaceBitmap = Bitmap.createBitmap(outputWidth,
+                    (outputWidth.toLong() * source.height / source.width).toInt().coerceAtLeast(1),
+                    Bitmap.Config.ARGB_8888)
+                try {
+                    PixelCopy.request(source, surfaceBitmap, { result ->
+                        if (!running.get()) { surfaceBitmap.recycle(); finishTick(); return@request }
+                        if (result == PixelCopy.SUCCESS && !isMostlyBlack(surfaceBitmap)) {
+                            deliver(surfaceBitmap, "SurfaceView")
                         } else {
-                            if (captured == 1L || captured % 30L == 0L) {
-                                AppLog.i(TAG, "HDMI frame captured: ${bitmap.width}x${bitmap.height}, " +
-                                    "meanLuma=${"%.1f".format(stats.first)}, maxLuma=${stats.second}, " +
-                                    "black=$blackFrames/$captured")
-                            }
-                            try { onFrame(bitmap) } catch (error: Throwable) {
-                                if (!bitmap.isRecycled) bitmap.recycle()
-                                AppLog.e(TAG, "Frame callback failed", error)
-                            }
+                            if (result != PixelCopy.SUCCESS) logFailure("PixelCopy(SurfaceView) result=$result")
+                            else AppLog.i(TAG, "SurfaceView capture is black; trying window fallback")
+                            surfaceBitmap.recycle()
+                            captureWindow(outputWidth, outHeight)
                         }
-                    } else {
-                        bitmap.recycle()
-                        failures++
-                        if (failures <= 5 || failures % 20 == 0)
-                            AppLog.e(TAG, "PixelCopy(window) result=$result failures=$failures")
-                    }
-                    schedule()
-                }, handler)
-            } catch (error: Throwable) {
-                inFlight = false
-                bitmap.recycle()
-                failures++
-                if (failures <= 5) AppLog.e(TAG, "PixelCopy(window) request failed", error)
-                schedule()
+                    }, handler)
+                } catch (error: Throwable) {
+                    surfaceBitmap.recycle()
+                    AppLog.e(TAG, "PixelCopy(SurfaceView) request failed; trying window", error)
+                    captureWindow(outputWidth, outHeight)
+                }
+            } else {
+                captureWindow(outputWidth, outHeight)
             }
         }
     }
 
-    /** Returns average and maximum sampled luma; samples are diagnostic, not image processing. */
-    private fun sampleLuma(bitmap: Bitmap): Pair<Double, Int> {
-        var sum = 0L
-        var max = 0
-        var count = 0
-        val xs = 8
-        val ys = 5
-        for (yi in 0 until ys) {
-            val y = ((yi + 0.5) * bitmap.height / ys).toInt().coerceIn(0, bitmap.height - 1)
-            for (xi in 0 until xs) {
-                val x = ((xi + 0.5) * bitmap.width / xs).toInt().coerceIn(0, bitmap.width - 1)
-                val c = bitmap.getPixel(x, y)
-                val r = (c shr 16) and 0xff
-                val g = (c shr 8) and 0xff
-                val b = c and 0xff
-                val luma = (299 * r + 587 * g + 114 * b) / 1000
-                sum += luma
-                if (luma > max) max = luma
-                count++
-            }
-        }
-        return Pair(if (count == 0) 0.0 else sum.toDouble() / count, max)
-    }
-
-    private fun schedule() {
-        if (running.get()) handler.postDelayed(tick, intervalMs)
-    }
-
-    fun start() {
-        if (running.compareAndSet(false, true)) {
-            AppLog.i(TAG, "Starting HDMI window capture: interval=${intervalMs}ms width=$outputWidth")
-            handler.post(tick)
+    private fun captureWindow(width: Int, height: Int) {
+        if (!running.get()) { finishTick(); return }
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            PixelCopy.request(window, bitmap, { result ->
+                if (!running.get()) { bitmap.recycle(); finishTick(); return@request }
+                if (result == PixelCopy.SUCCESS && !isMostlyBlack(bitmap)) {
+                    deliver(bitmap, "Window")
+                } else {
+                    if (result != PixelCopy.SUCCESS) logFailure("PixelCopy(window) result=$result")
+                    else logFailure("PixelCopy(window) returned mostly black image")
+                    bitmap.recycle()
+                    finishTick()
+                }
+            }, handler)
+        } catch (error: Throwable) {
+            bitmap.recycle()
+            logFailure("PixelCopy(window) request failed: ${error.message}")
+            finishTick()
         }
     }
 
+    private fun deliver(bitmap: Bitmap, source: String) {
+        failures = 0
+        successfulFrames++
+        if (successfulFrames == 1 || successfulFrames % 30 == 0) {
+            AppLog.i(TAG, "captured frames=$successfulFrames source=$source size=${bitmap.width}x${bitmap.height}")
+        }
+        try { onFrame(bitmap) } catch (error: Throwable) {
+            if (!bitmap.isRecycled) bitmap.recycle()
+            AppLog.e(TAG, "Frame callback failed", error)
+        }
+        finishTick()
+    }
+
+    private fun isMostlyBlack(bitmap: Bitmap): Boolean {
+        if (bitmap.width < 2 || bitmap.height < 2) return true
+        val xs = intArrayOf(bitmap.width / 4, bitmap.width / 2, bitmap.width * 3 / 4)
+        val ys = intArrayOf(bitmap.height / 4, bitmap.height / 2, bitmap.height * 3 / 4)
+        var bright = 0
+        for (y in ys) for (x in xs) {
+            val c = bitmap.getPixel(x, y)
+            val luminance = ((c shr 16 and 255) * 3 + (c shr 8 and 255) * 6 + (c and 255)) / 10
+            if (luminance > 18) bright++
+        }
+        return bright <= 1
+    }
+
+    private fun findSurfaceView(view: View): SurfaceView? {
+        if (view is SurfaceView) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) findSurfaceView(view.getChildAt(i))?.let { return it }
+        }
+        return null
+    }
+
+    private fun logFailure(message: String) {
+        failures++
+        if (failures <= 5 || failures % 30 == 0) AppLog.i(TAG, "$message failures=$failures")
+    }
+
+    private fun finishTick() {
+        inFlight = false
+        schedule()
+    }
+
+    private fun schedule() { if (running.get()) handler.postDelayed(tick, intervalMs) }
+    fun start() { if (running.compareAndSet(false, true)) handler.post(tick) }
     fun stop() {
         running.set(false)
         handler.removeCallbacksAndMessages(null)
         thread.quitSafely()
-        AppLog.i(TAG, "Stopped HDMI capture: captured=$captured black=$blackFrames pixelCopyErrors=$failures")
     }
 
     companion object { private const val TAG = "HdmiFrameTapper" }

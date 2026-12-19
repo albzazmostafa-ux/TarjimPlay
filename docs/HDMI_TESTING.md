@@ -22,16 +22,3 @@ If the TV lists no HDMI inputs, or reports the input connected but never supplie
 ## Focus style
 
 Buttons use a dark idle background. The currently focused D-pad item uses a bright cyan fill (`#00D9FF`) with a white outline and dark text. Subtitle-color swatches retain their sample colors and use a cyan focus outline.
-
-
-## Frame-capture diagnostics patch
-
-The diagnostic build now samples a small grid of pixels after each successful `PixelCopy(window)` request. Near-black captures are discarded before OCR and logged as `PixelCopy succeeded but frame is effectively black`; this distinguishes a successful API callback from an actually readable HDMI picture. Non-black captures continue to the existing OCR → translation → subtitle/TTS pipeline.
-
-Interpretation on the TCL 55P755:
-- `HDMI frame captured ... meanLuma=...` means a non-black frame reached the app and was submitted to OCR.
-- `frame is effectively black` while PS5 is visibly playing means the TV firmware is not exposing the HDMI video surface to window PixelCopy; changing OCR or translation code cannot fix that capture restriction.
-- Non-black frames but no `تم التعرف على النص` means the capture works, and the next investigation is OCR region/language/text contrast. The bundled ML Kit recognizer is Latin-script, so this build is intended for English/Latin game text translated into Arabic.
-- `PixelCopy(window) result=...` indicates the platform rejected the copy request itself.
-
-This is diagnostic instrumentation, not proof of compatibility. The patched source has not been built or tested on the TCL; Android SDK/Gradle and a real TV+PS5 test are required.
