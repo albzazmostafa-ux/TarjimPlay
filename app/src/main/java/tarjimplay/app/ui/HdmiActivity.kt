@@ -51,7 +51,6 @@ class HdmiActivity : Activity() {
     private lateinit var resultDetails: TextView
     private var lastCapture: Bitmap? = null
     private var capturePending = false
-    @Volatile private var hdmiVideoAvailable = false
     private val captureTimeout = Runnable {
         if (capturePending && !isFinishing) {
             capturePending = false
@@ -63,6 +62,8 @@ class HdmiActivity : Activity() {
         }
     }
     private lateinit var inputs: List<TvInputInfo>
+    private var hdmi1Input: TvInputInfo? = null
+    @Volatile private var hdmi1VideoAvailable = false
     private lateinit var settings: AppSettings
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -80,22 +81,23 @@ class HdmiActivity : Activity() {
         tvView = TvView(this)
         tvView.setCallback(object : TvView.TvInputCallback() {
             override fun onConnectionFailed(inputId: String) {
-                hdmiVideoAvailable = false
+                if (inputId == hdmi1Input?.id) hdmi1VideoAvailable = false
                 showStatus("تعذر الاتصال بمدخل HDMI")
             }
             override fun onDisconnected(inputId: String) {
-                hdmiVideoAvailable = false
+                if (inputId == hdmi1Input?.id) hdmi1VideoAvailable = false
                 showStatus("انقطع اتصال مدخل HDMI")
             }
             override fun onVideoAvailable(inputId: String) {
-                hdmiVideoAvailable = true
-                showStatus("تم عرض إشارة HDMI 1 — اضغط اختبار Accessibility")
+                if (inputId != hdmi1Input?.id) return
+                hdmi1VideoAvailable = true
+                showStatus("نظام التلفاز أكد وصول فيديو من HDMI 1 — يمكنك اختبار الالتقاط")
                 mainHandler.removeCallbacks(hidePanel)
                 mainHandler.postDelayed(hidePanel, 3500L)
             }
             override fun onVideoUnavailable(inputId: String, reason: Int) {
-                hdmiVideoAvailable = false
-                showStatus("لا توجد إشارة فيديو على HDMI (رمز $reason)")
+                if (inputId == hdmi1Input?.id) hdmi1VideoAvailable = false
+                if (inputId == hdmi1Input?.id) showStatus("لا توجد إشارة فيديو على HDMI 1 (رمز $reason)")
             }
         })
         root.addView(tvView, FrameLayout.LayoutParams(-1, -1))
@@ -126,19 +128,11 @@ class HdmiActivity : Activity() {
             isFocusable = true
             setOnClickListener {
                 if (capturePending) return@setOnClickListener
-                if (!hdmiVideoAvailable) {
-                    showCaptureResult(
-                        "لا يمكن بدء الاختبار: إشارة HDMI غير مؤكدة",
-                        "التلفاز لم يبلغ التطبيق أن فيديو HDMI 1 متاح الآن. شغّل PS5 وتأكد أن صورته ظاهرة داخل التطبيق، ثم أعد المحاولة.",
-                        Color.RED
-                    )
-                    return@setOnClickListener
-                }
                 capturePending = true
                 resultPanel.visibility = View.GONE
                 capturePreview.visibility = View.GONE
                 panel.visibility = View.GONE
-                showStatus("إشارة HDMI متاحة. جارٍ تجهيز الشاشة ثم التقاطها…")
+                showStatus("جارٍ التقاط صورة الشاشة… انتظر 8 ثوانٍ")
                 mainHandler.removeCallbacks(captureTimeout)
                 mainHandler.postDelayed(captureTimeout, 8000L)
                 mainHandler.postDelayed({
@@ -151,7 +145,7 @@ class HdmiActivity : Activity() {
                             Color.RED
                         )
                     }
-                }, 1500L)
+                }, 900L)
             }
         }, LinearLayout.LayoutParams(dp(220), dp(50)).apply { marginEnd = dp(10) })
         controls.addView(Button(this).apply {
@@ -196,32 +190,7 @@ class HdmiActivity : Activity() {
             setPadding(0, dp(8), 0, dp(10))
         }
         resultPanel.addView(resultDetails, LinearLayout.LayoutParams(-1, -2))
-        val resultActions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        fun resultButton(label: String, action: () -> Unit) {
-            resultActions.addView(Button(this).apply {
-                text = label; isFocusable = true; setOnClickListener { action() }
-            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
-                marginStart = dp(4); marginEnd = dp(4)
-            })
-        }
-        resultButton("نعم، هذه صورة PS5") {
-            showCaptureResult(
-                "نجاح مؤكد من المستخدم: صورة PS5",
-                "خدمة Accessibility التقطت صورة، وأكدتَ أن المعاينة تعرض PS5 عبر HDMI 1.",
-                Color.rgb(45, 190, 115)
-            )
-        }
-        resultButton("لا، ليست صورة PS5") {
-            showCaptureResult(
-                "لم نثبت التقاط HDMI",
-                "الصورة الملتقطة لا تعرض PS5. سنحتاج طريقة أخرى للوصول إلى فيديو HDMI.",
-                Color.rgb(240, 90, 80)
-            )
-        }
-        resultPanel.addView(resultActions, LinearLayout.LayoutParams(-1, -2))
+        resultDetails.text = "سيتم التحقق من حالة مدخل HDMI 1 وإشارة الفيديو من نظام التلفاز. لا يمكن اعتبار مجرد ظهور صورة على الشاشة دليلاً على مصدرها."
         val bottomActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -291,24 +260,32 @@ class HdmiActivity : Activity() {
                     capturePreview.visibility = View.VISIBLE
                     val file = java.io.File(cacheDir, "accessibility_hdmi1_test.png")
                     file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                    val metrics = analyzeFrame(bitmap)
-                    AppLog.i(TAG, "Accessibility frame saved=${file.name}, size=${bitmap.width}x${bitmap.height}, meanLuma=${"%.1f".format(metrics.meanLuma)}, lumaStdDev=${"%.1f".format(metrics.lumaStdDev)}")
-                    if (metrics.meanLuma < 3.0) {
-                        showCaptureResult(
-                            "فشل: الصورة سوداء تقريباً",
-                            "تم استلام صورة ${bitmap.width}×${bitmap.height} لكنها شبه سوداء. لم نثبت التقاط صورة PS5 عبر HDMI 1.",
+                    val luma = sampledLuma(bitmap)
+                    AppLog.i(TAG, "Accessibility frame saved=${file.name}, size=${bitmap.width}x${bitmap.height}, meanLuma=${"%.1f".format(luma)}")
+                    val input = hdmi1Input
+                    val manager = getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager
+                    val inputConnected = input != null &&
+                        manager?.getInputState(input.id) == TvInputManager.INPUT_STATE_CONNECTED
+                    val videoConfirmed = inputConnected && hdmi1VideoAvailable
+                    when {
+                        !inputConnected -> showCaptureResult(
+                            "لم يتم إثبات اتصال HDMI 1",
+                            "تم التقاط صورة للشاشة (${bitmap.width}×${bitmap.height})، لكن نظام التلفاز لا يؤكد أن مدخل HDMI 1 متصل. لا يمكن اعتماد هذه الصورة كصورة من PS5.",
                             Color.RED
                         )
-                    } else if (metrics.lumaStdDev < 5.0) {
-                        showCaptureResult(
-                            "الصورة وصلت لكن تفاصيلها غير كافية",
-                            "الدقة: ${bitmap.width}×${bitmap.height}\nمتوسط الإضاءة: ${"%.1f".format(metrics.meanLuma)} — تباين الصورة منخفض جداً. لا يمكن اعتبار هذا نجاحاً. اعرض لعبة أو شاشة PS5 واضحة ومضيئة ثم أعد الاختبار.",
+                        !videoConfirmed -> showCaptureResult(
+                            "HDMI 1 متصل لكن الفيديو غير مؤكد",
+                            "تم التقاط صورة (${bitmap.width}×${bitmap.height})، لكن نظام التلفاز لم يؤكد توفر فيديو على HDMI 1 وقت الاختبار. النتيجة غير حاسمة.",
                             Color.rgb(255, 190, 70)
                         )
-                    } else {
-                        showCaptureResult(
-                            "تم التقاط صورة مفصّلة — المصدر غير محسوم",
-                            "الدقة: ${bitmap.width}×${bitmap.height}\nمتوسط الإضاءة: ${"%.1f".format(metrics.meanLuma)}\nتباين الصورة: ${"%.1f".format(metrics.lumaStdDev)}\nهذه القياسات تثبت وصول صورة غير سوداء وبها تفاصيل فقط؛ لا يستطيع Android إثبات أنها من PS5 تلقائياً. افحص المعاينة وتأكد أنها نفس صورة PS5 الظاهرة على التلفاز، وليست واجهة Google TV.",
+                        luma < 3.0 -> showCaptureResult(
+                            "إشارة HDMI موجودة — الصورة الملتقطة سوداء",
+                            "نظام التلفاز يؤكد اتصال HDMI 1 وتوفر الفيديو، لكن لقطة Accessibility شبه سوداء. واجهة الالتقاط لم تستطع قراءة صورة HDMI بشكل صالح.",
+                            Color.RED
+                        )
+                        else -> showCaptureResult(
+                            "تم تأكيد إشارة فيديو HDMI 1",
+                            "نظام التلفاز يؤكد أن HDMI 1 متصل ويعرض فيديو، وتم التقاط صورة شاشة غير سوداء (${bitmap.width}×${bitmap.height}). لكن Android لا يوفر دليلاً مستقلاً بأن بكسلات لقطة Accessibility نفسها مأخوذة من طبقة HDMI؛ لذلك هذه نتيجة تأكيد للإشارة والالتقاط معاً، وليست إثباتاً بصرياً قاطعاً لمحتوى PS5.",
                             Color.rgb(255, 190, 70)
                         )
                     }
@@ -322,14 +299,14 @@ class HdmiActivity : Activity() {
 
         inputs = findHdmiInputs()
         inputs.forEach { input ->
-            AppLog.i(TAG, "HDMI discovered label=${input.loadLabel(this)} id=${input.id}")
+            AppLog.i(TAG, "HDMI discovered label=${input.loadLabel(this)} id=${input.id} port=${input.hdmiDeviceInfo?.portId}")
         }
-        if (inputs.isEmpty()) {
-            hdmiVideoAvailable = false
-            showStatus("لم يعثر التلفاز على مداخل HDMI عبر نظام TV Input")
+        hdmi1Input = findHdmi1Input(inputs)
+        if (hdmi1Input == null) {
+            showStatus("لم أستطع تحديد HDMI 1 بشكل موثوق. لن أختار أول مدخل عشوائياً؛ تحقق من اسم/رقم المنفذ في إعدادات التلفاز.")
         } else {
             settings.hdmiPort = 1
-            showStatus("تم تثبيت التطبيق على HDMI 1")
+            showStatus("تم تحديد HDMI 1: ${hdmi1Input!!.loadLabel(this)}")
             tune(1)
         }
     }
@@ -394,37 +371,43 @@ class HdmiActivity : Activity() {
         AppLog.i(TAG, "Capture test result: $title — $details")
     }
 
-    private data class FrameMetrics(
-        val meanLuma: Double,
-        val lumaStdDev: Double
-    )
-
-    /**
-     * Samples a 24x14 grid. This rejects black and nearly-uniform frames, but deliberately
-     * does not claim to identify the source: only the user can confirm PS5 vs Google TV.
-     */
-    private fun analyzeFrame(bitmap: Bitmap): FrameMetrics {
-        val values = ArrayList<Double>(24 * 14)
-        for (yi in 0 until 14) for (xi in 0 until 24) {
-            val x = ((xi + 0.5) * bitmap.width / 24).toInt().coerceIn(0, bitmap.width - 1)
-            val y = ((yi + 0.5) * bitmap.height / 14).toInt().coerceIn(0, bitmap.height - 1)
+    private fun sampledLuma(bitmap: Bitmap): Double {
+        var sum = 0L
+        var count = 0
+        for (yi in 0 until 5) for (xi in 0 until 8) {
+            val x = ((xi + 0.5) * bitmap.width / 8).toInt().coerceIn(0, bitmap.width - 1)
+            val y = ((yi + 0.5) * bitmap.height / 5).toInt().coerceIn(0, bitmap.height - 1)
             val pixel = bitmap.getPixel(x, y)
             val r = (pixel shr 16) and 0xff
             val g = (pixel shr 8) and 0xff
             val b = pixel and 0xff
-            values.add(((299 * r + 587 * g + 114 * b) / 1000).toDouble())
+            sum += (299 * r + 587 * g + 114 * b) / 1000
+            count++
         }
-        if (values.isEmpty()) return FrameMetrics(0.0, 0.0)
-        val mean = values.average()
-        val variance = values.sumOf { value -> (value - mean) * (value - mean) } / values.size
-        return FrameMetrics(mean, kotlin.math.sqrt(variance))
+        return if (count == 0) 0.0 else sum.toDouble() / count
     }
 
     private fun findHdmiInputs(): List<TvInputInfo> {
         val manager = getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager ?: return emptyList()
         return manager.getTvInputList().filter {
             it.getType() == TvInputInfo.TYPE_HDMI && it.isPassthroughInput()
-        }.sortedBy { it.loadLabel(this).toString().lowercase() }
+        }
+    }
+
+    private fun findHdmi1Input(candidates: List<TvInputInfo>): TvInputInfo? {
+        // Prefer the platform HDMI port identifier. Never assume that the first sorted input is HDMI 1.
+        val byPort = candidates.filter { it.hdmiDeviceInfo?.portId == 1 }
+        if (byPort.size == 1) return byPort.first()
+        if (byPort.size > 1) return null
+
+        // Some TV vendors omit HdmiDeviceInfo; use only an explicit HDMI 1 label/id as fallback.
+        val explicit = candidates.filter { input ->
+            val label = input.loadLabel(this).toString().lowercase()
+            val id = input.id.lowercase()
+            Regex("(^|[^a-z0-9])hdmi[\\s_-]*1([^0-9]|$)").containsMatchIn(label) ||
+                Regex("(^|[^a-z0-9])hdmi[\\s_-]*1([^0-9]|$)").containsMatchIn(id)
+        }
+        return explicit.singleOrNull()
     }
 
     private fun tune(port: Int) {
@@ -432,11 +415,15 @@ class HdmiActivity : Activity() {
         if (manager == null || port != 1 || inputs.isEmpty()) {
             showStatus("هذا الإصدار مخصص لمدخل HDMI 1 فقط"); return
         }
-        val input = inputs[0]
+        val input = hdmi1Input
+        if (input == null) {
+            showStatus("تعذر تحديد HDMI 1 بشكل موثوق؛ لم يتم فتح أي مدخل")
+            return
+        }
+        hdmi1VideoAvailable = false
         val state = manager.getInputState(input.id)
         AppLog.i(TAG, "tune locked HDMI 1 label=${input.loadLabel(this)} id=${input.id} state=$state")
         if (state != TvInputManager.INPUT_STATE_CONNECTED) {
-            hdmiVideoAvailable = false
             showStatus("HDMI 1 غير متصل حسب نظام التلفاز"); return
         }
         settings.hdmiPort = 1

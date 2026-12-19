@@ -1,13 +1,22 @@
-TarjimPlay HDMI 1 Accessibility Test — accuracy update
+TarjimPlay HDMI 1 Accessibility Test UI — 1.9.1-dev
 
 Changes:
-- The screenshot test is now blocked until TvView reports that HDMI video is available.
-- The test waits 1.5 seconds after hiding the control panel before requesting the screenshot.
-- Frame validation samples a 24x14 luminance grid instead of only 5x8 points.
-- The result distinguishes black frames, nearly uniform/low-detail frames, and detailed non-black frames.
-- A detailed screenshot is explicitly NOT labelled as confirmed PS5 capture. The UI explains that Android cannot automatically distinguish the HDMI video plane from Google TV content.
-- Existing HDMI 1 lock and translation/OCR pipeline behavior are unchanged.
+- Enlarged the captured screenshot preview to occupy the main viewing area.
+- Added a clear result panel with separate outcomes for screenshot failure, black image, and non-black image received.
+- Added an 8-second timeout so the test cannot remain indefinitely in a waiting state.
+- Added explicit user confirmation buttons: “Yes, this is the PS5 image” and “No, this is not the PS5 image”.
+- Added retry and hide-preview controls.
+- Kept the app locked to HDMI 1 and did not change the translation pipeline.
 
 Important limitation:
-The Android Accessibility screenshot API returns a screenshot of the default display. It does not provide a trusted source identifier for each pixel or guarantee that the HDMI hardware video plane is included. The app can verify HDMI signal availability through TvView and assess whether the returned frame is black/low-detail, but PS5-source confirmation still requires checking that the preview matches the PS5 picture shown on the TV.
-No APK build or real TCL 55P755 + PS5 hardware test has been performed in this environment.
+Android Accessibility screenshot success only proves that Android returned a display screenshot.
+A non-black image alone does not prove that the HDMI video plane was captured. The app therefore asks the user to inspect the actual preview and confirm whether it shows the PS5 picture. The app does not claim automatic HDMI-source recognition.
+APK build was not run in this environment because Gradle and the Android SDK are not installed.
+
+
+2026-12-19 — HDMI source verification correction
+- Removed manual "yes, this is PS5" confirmation as a technical success condition.
+- HDMI 1 is selected by the platform HDMI port identifier when available, with an explicit HDMI 1 label/ID fallback. The app no longer assumes the first sorted HDMI input is HDMI 1.
+- Tracks TvView onVideoAvailable/onVideoUnavailable for the selected HDMI 1 input.
+- Screenshot results now combine TV Input connection state, HDMI video availability, and screenshot brightness.
+- Explicitly reports the Android limitation: Accessibility captures the default display and cannot independently prove that the captured pixels came from the HDMI video layer.
