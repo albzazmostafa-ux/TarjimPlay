@@ -299,7 +299,7 @@ class HdmiActivity : Activity() {
 
         inputs = findHdmiInputs()
         inputs.forEach { input ->
-            AppLog.i(TAG, "HDMI discovered label=${input.loadLabel(this)} id=${input.id} port=${input.hdmiDeviceInfo?.portId}")
+            AppLog.i(TAG, "HDMI discovered label=${input.loadLabel(this)} id=${input.id}")
         }
         hdmi1Input = findHdmi1Input(inputs)
         if (hdmi1Input == null) {
@@ -395,12 +395,8 @@ class HdmiActivity : Activity() {
     }
 
     private fun findHdmi1Input(candidates: List<TvInputInfo>): TvInputInfo? {
-        // Prefer the platform HDMI port identifier. Never assume that the first sorted input is HDMI 1.
-        val byPort = candidates.filter { it.hdmiDeviceInfo?.portId == 1 }
-        if (byPort.size == 1) return byPort.first()
-        if (byPort.size > 1) return null
-
-        // Some TV vendors omit HdmiDeviceInfo; use only an explicit HDMI 1 label/id as fallback.
+        // TvInputInfo does not expose hdmiDeviceInfo in the project's compile SDK.
+        // Select HDMI 1 only when its label or ID explicitly identifies port 1.
         val explicit = candidates.filter { input ->
             val label = input.loadLabel(this).toString().lowercase()
             val id = input.id.lowercase()
