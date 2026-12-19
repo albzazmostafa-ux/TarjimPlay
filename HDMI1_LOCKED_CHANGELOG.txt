@@ -1,0 +1,6 @@
+TarjimPlay HDMI 1 locked build
+- Removed the HDMI port picker from the HDMI screen.
+- The app now selects the first HDMI passthrough input ordered by Android TV input label.
+- The app forces the saved port setting to 1 and refuses any tune request other than port 1.
+- Logs each discovered input label and ID, and logs the selected HDMI 1 input state.
+Important: Android TV vendors may expose hardware input labels/IDs differently. Verify the log label on the TCL TV. This ZIP is source-only; no APK was built or tested on the TV.

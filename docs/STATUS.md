@@ -19,3 +19,4 @@
 1. تشغيل `adb shell getprop ro.product.cpu.abilist` على TCL لتحديد المعمارية.
 2. الحصول على مصدر chiaki-ng (مجلد android) لبناء `libchiaki-jni.so` من مصدر مرخص AGPL-3.0، بدل نسخ المكتبة من التطبيق الأصلي. المصدر يعطي توقيعات JNI الصحيحة.
 3. اختبار التقاط الإطارات عبر `ImageReader` على الجهاز.
+\n\n## اختبار Accessibility HDMI 1\n\nأضيف نموذج أولي مستقل لخدمة AccessibilityService يستخدم takeScreenshot() مرة واحدة عند ضغط المستخدم. لا يبدأ OCR أو الترجمة في هذا الوضع حتى لا تختلط نتيجة الاختبار مع PixelCopy. راجع `docs/ACCESSIBILITY_HDMI1_TEST.md`. لم يتم بناء APK أو اختباره على TCL؛ يلزم تثبيت النسخة واختبارها فعلياً.\n
