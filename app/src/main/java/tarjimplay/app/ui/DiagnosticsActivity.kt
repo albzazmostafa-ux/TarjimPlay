@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.content.Intent
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -52,6 +53,13 @@ class DiagnosticsActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(dp(180), dp(48)).apply { leftMargin = dp(12) })
         root.addView(buttons)
+        root.addView(Button(this).apply {
+            text = "إعداد Shizuku / ADB"
+            isFocusable = true
+            setOnClickListener { startActivity(Intent(this@DiagnosticsActivity, ShizukuActivity::class.java)) }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
+            topMargin = dp(10)
+        })
 
         setContentView(root)
         render()

@@ -11,8 +11,8 @@ android {
         applicationId = "com.tarjimplay.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 16
-        versionName = "1.9.2-capture3"
+        versionCode = 17
+        versionName = "1.9.3-shizuku-test"
         ndk { abiFilters += listOf("armeabi-v7a") }
     }
 
@@ -57,6 +57,10 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
+
+    // Shizuku bridge: lets TarjimPlay request user-approved ADB/shell-level access.
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 
     // ML Kit brings its own OCR models and native libraries, so they are not copied into this project.
     implementation("com.google.mlkit:text-recognition:16.0.0")

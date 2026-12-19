@@ -52,3 +52,7 @@ java -ea -cp build tarjimplay.core.CoreTests
 - **الترخيص:** المشروع يتضمن مكتبة Chiaki، وهي AGPL-3.0. انظر `docs/LICENSING.md`. يجب إضافة نص AGPL-3.0 الرسمي إلى ملف `LICENSE` قبل النشر.
 - **المعمارية:** التلفاز 32-bit (`armeabi-v7a`)، والمشروع مضبوط على هذه المعمارية فقط.
 - **الترجمة السحابية:** مدعومة في التطبيق الأصلي عبر مفاتيح API من المستخدم. في هذا المشروع تكون اختيارية ومعطلة افتراضياً.
+
+## Shizuku bridge test (1.9.3-shizuku-test)
+
+TarjimPlay now includes the official Shizuku API/provider integration. Open Diagnostics -> إعداد Shizuku / ADB. Install and start the separate Shizuku app first (Android 11+ supports Wireless debugging pairing), then return to TarjimPlay, refresh status, and grant TarjimPlay's Shizuku permission. The screen reports the server UID: 2000 means ADB/shell backend; 0 means root. Shizuku does not self-start ADB and does not convert an ordinary app into a system app. This bridge only establishes and verifies the Shizuku authorization; it does not yet capture HDMI frames or bypass TV/HDCP restrictions.
