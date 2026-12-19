@@ -1,9 +1,6 @@
 package tarjimplay.app.ui
 
 import android.app.Activity
-import android.content.Intent
-import android.media.projection.MediaProjectionManager
-import android.os.Build
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -23,10 +20,10 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import tarjimplay.app.AppLog
-import tarjimplay.app.capture.ProjectionCaptureService
 import tarjimplay.app.ocr.MlKitOcrEngine
 import tarjimplay.app.pipeline.Pipeline
 import tarjimplay.app.remoteplay.WindowFrameTapper
+import tarjimplay.app.remoteplay.HdmiCaptureTarget
 import tarjimplay.app.settings.AppSettings
 import tarjimplay.app.translate.HybridTranslator
 import tarjimplay.app.tts.Narrator
@@ -54,7 +51,6 @@ class HdmiActivity : Activity() {
     @Volatile private var pipeline: Pipeline? = null
     @Volatile private var narrator: Narrator? = null
     private val shutDown = AtomicBoolean(false)
-    private val projectionRequestCode = 7402
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,10 +61,8 @@ class HdmiActivity : Activity() {
             override fun onConnectionFailed(inputId: String) = showStatus("تعذر الاتصال بمدخل HDMI")
             override fun onDisconnected(inputId: String) = showStatus("انقطع اتصال مدخل HDMI")
             override fun onVideoAvailable(inputId: String) {
-                showStatus("تم عرض إشارة HDMI — جارٍ تشغيل الترجمة")
-                startProcessing()
-                mainHandler.removeCallbacks(hidePanel)
-                mainHandler.postDelayed(hidePanel, 3500L)
+                showStatus("إشارة HDMI ظاهرة. اختر مسار الالتقاط لاختباره")
+                panel.visibility = View.VISIBLE
             }
             override fun onVideoUnavailable(inputId: String, reason: Int) =
                 showStatus("لا توجد إشارة فيديو على HDMI (رمز $reason)")
@@ -89,13 +83,20 @@ class HdmiActivity : Activity() {
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         panel.addView(controls)
         controls.addView(Button(this).apply {
-            text = "رجوع"; isFocusable = true; setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(dp(150), dp(50)).apply { marginEnd = dp(10) })
+            text = "1: TvView"; isFocusable = true
+            setOnClickListener { startProcessing(HdmiCaptureTarget.TVVIEW_REGION) }
+        }, LinearLayout.LayoutParams(dp(150), dp(50)).apply { marginEnd = dp(6) })
         controls.addView(Button(this).apply {
-            text = "اختبار MediaProjection"
-            isFocusable = true
-            setOnClickListener { requestMediaProjectionTest() }
-        }, LinearLayout.LayoutParams(dp(230), dp(50)))
+            text = "2: Surface"; isFocusable = true
+            setOnClickListener { startProcessing(HdmiCaptureTarget.SURFACE_VIEW) }
+        }, LinearLayout.LayoutParams(dp(150), dp(50)).apply { marginEnd = dp(6) })
+        controls.addView(Button(this).apply {
+            text = "3: Window"; isFocusable = true
+            setOnClickListener { startProcessing(HdmiCaptureTarget.WINDOW) }
+        }, LinearLayout.LayoutParams(dp(150), dp(50)).apply { marginEnd = dp(6) })
+        controls.addView(Button(this).apply {
+            text = "رجوع"; isFocusable = true; setOnClickListener { finish() }
+        }, LinearLayout.LayoutParams(dp(120), dp(50)))
         root.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
 
         subtitleBox = LinearLayout(this).apply {
@@ -141,44 +142,14 @@ class HdmiActivity : Activity() {
         }
     }
 
-
-    private fun requestMediaProjectionTest() {
-        try {
-            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            AppLog.i(TAG, "User requested one-frame MediaProjection HDMI test")
-            @Suppress("DEPRECATION")
-            startActivityForResult(manager.createScreenCaptureIntent(), projectionRequestCode)
-        } catch (e: Throwable) {
-            AppLog.e(TAG, "Could not request MediaProjection consent", e)
-            showStatus("تعذر بدء اختبار التقاط الشاشة")
-        }
-    }
-
-    @Deprecated("Uses the compatible Activity result callback for older TV builds")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != projectionRequestCode) return
-        if (resultCode != RESULT_OK || data == null) {
-            AppLog.i(TAG, "MediaProjection permission denied/cancelled by user")
-            showStatus("تم إلغاء إذن التقاط الشاشة")
+    private fun startProcessing(target: HdmiCaptureTarget) {
+        if (shutDown.get()) return
+        tapper?.stop(); tapper = null
+        if (pipeline != null) {
+            showStatus("تم تشغيل مسار سابق. أعد فتح شاشة HDMI لتجربة مسار آخر")
             return
         }
-        try {
-            val serviceIntent = Intent(this, ProjectionCaptureService::class.java).apply {
-                putExtra(ProjectionCaptureService.EXTRA_RESULT_CODE, resultCode)
-                putExtra(ProjectionCaptureService.EXTRA_DATA, data)
-            }
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
-            else startService(serviceIntent)
-            showStatus("بدأ اختبار MediaProjection — انتظر النتيجة في التشخيص")
-        } catch (e: Throwable) {
-            AppLog.e(TAG, "Could not start MediaProjection test service", e)
-            showStatus("تعذر تشغيل خدمة اختبار MediaProjection")
-        }
-    }
-
-    private fun startProcessing() {
-        if (shutDown.get() || pipeline != null) return
+        showStatus("اختبار مسار $target — انتظر ظهور نتيجة إطار حقيقي")
         val speak: (String) -> Unit = if (settings.ttsEnabled) {
             val speed = settings.ttsSpeed
             val voice = Narrator(this).also { narrator = it }
@@ -217,10 +188,10 @@ class HdmiActivity : Activity() {
             }
         )
         pipeline = pipe
-        tapper = WindowFrameTapper(window, 700L, 1280) { bitmap ->
+        tapper = WindowFrameTapper(window, tvView, target, 700L, 1280) { bitmap ->
             pipe.processFrame(bitmap, SystemClock.elapsedRealtime())
         }.also { it.start() }
-        AppLog.i(TAG, "HDMI OCR/translation pipeline started")
+        AppLog.i(TAG, "HDMI OCR/translation pipeline started target=$target")
     }
 
     private fun findHdmiInputs(): List<TvInputInfo> {
