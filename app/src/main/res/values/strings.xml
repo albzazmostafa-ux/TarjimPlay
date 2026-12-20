@@ -59,6 +59,8 @@
     <string name="state_off">معطّل</string>
     <string name="btn_diagnostics">سجل التشخيص</string>
     <string name="btn_clear_log">مسح السجل</string>
+    <string name="btn_export_log">تحميل سجل الأخطاء</string>
+    <string name="log_export_success">تم حفظ سجل الأخطاء بنجاح.</string>
     <string name="set_width">عرض صندوق الترجمة (%)</string>
     <string name="set_color">لون الترجمة</string>
     <string name="set_cover">حجب الإنجليزية بخلفية كاملة</string>

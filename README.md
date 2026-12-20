@@ -25,6 +25,12 @@ PS5 ── Remote Play (Chiaki) ── فك ترميز الفيديو ── إ�
 
 التفاصيل في `docs/ARCHITECTURE.md`.
 
+## اختبار Shizuku
+
+أضيف اختبار تشخيص مستقل يطلب إذن Shizuku من داخل TarjimPlay، ثم يشغّل UserService بصلاحية shell
+لالتقاط إطار واحد باستخدام `screencap -p`. الاختبار منفصل عن MediaProjection ولا يستبدله.
+راجع `docs/SHIZUKU_HDMI_TEST.md`. نجاح إنشاء PNG لا يعني بالضرورة أن طبقة فيديو HDMI ظاهرة فيه.
+
 ## الاتصال بـ PS5
 
 المكتبات والواجهات مأخوذة من التطبيق المرسل. التفاصيل والافتراضات في `docs/CHIAKI_GLUE.md`.
@@ -53,6 +59,6 @@ java -ea -cp build tarjimplay.core.CoreTests
 - **المعمارية:** التلفاز 32-bit (`armeabi-v7a`)، والمشروع مضبوط على هذه المعمارية فقط.
 - **الترجمة السحابية:** مدعومة في التطبيق الأصلي عبر مفاتيح API من المستخدم. في هذا المشروع تكون اختيارية ومعطلة افتراضياً.
 
-## Shizuku bridge test (1.9.3-shizuku-test)
 
-TarjimPlay now includes the official Shizuku API/provider integration. Open Diagnostics -> إعداد Shizuku / ADB. Install and start the separate Shizuku app first (Android 11+ supports Wireless debugging pairing), then return to TarjimPlay, refresh status, and grant TarjimPlay's Shizuku permission. The screen reports the server UID: 2000 means ADB/shell backend; 0 means root. Shizuku does not self-start ADB and does not convert an ordinary app into a system app. This bridge only establishes and verifies the Shizuku authorization; it does not yet capture HDMI frames or bypass TV/HDCP restrictions.
+## Permanent diagnostic export requirement
+Every build includes the Diagnostics screen action **Download error log**, which saves a UTF-8 TXT report through the Android document picker. See `LOG_EXPORT_STANDARD.md`; retain this in all future variants.

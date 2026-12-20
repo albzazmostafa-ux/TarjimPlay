@@ -19,3 +19,16 @@
 1. تشغيل `adb shell getprop ro.product.cpu.abilist` على TCL لتحديد المعمارية.
 2. الحصول على مصدر chiaki-ng (مجلد android) لبناء `libchiaki-jni.so` من مصدر مرخص AGPL-3.0، بدل نسخ المكتبة من التطبيق الأصلي. المصدر يعطي توقيعات JNI الصحيحة.
 3. اختبار التقاط الإطارات عبر `ImageReader` على الجهاز.
+
+
+## Shizuku HDMI diagnostic prototype (1.9.1-shizuku-test)
+
+| Item | State | Notes |
+|---|---|---|
+| Shizuku API/provider integration | Added to source | API 13.1.5; app asks for its own Shizuku permission |
+| Shizuku UserService | Added to source | Runs one `screencap -p` command under the Shizuku shell identity |
+| HDMI UI action | Added to source | Separate from the existing MediaProjection button |
+| Actual capture on TCL HDMI 1 | Not tested | Requires building/installing the prototype and testing with PS5 |
+| Android APK build | Not performed in this environment | No Android SDK / Gradle installation available here |
+
+The existing MediaProjection diagnostic remains unchanged and available for comparison.

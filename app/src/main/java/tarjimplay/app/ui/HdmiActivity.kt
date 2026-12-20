@@ -1,6 +1,11 @@
 package tarjimplay.app.ui
 
 import android.app.Activity
+import android.content.Intent
+import android.content.ComponentName
+import android.content.ServiceConnection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -9,6 +14,8 @@ import android.media.tv.TvInputInfo
 import android.media.tv.TvInputManager
 import android.media.tv.TvView
 import android.os.Bundle
+import android.os.IBinder
+import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -19,11 +26,14 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.media.MediaScannerConnection
 import tarjimplay.app.AppLog
+import tarjimplay.app.capture.ProjectionCaptureService
+import tarjimplay.app.capture.shizuku.IShizukuShellService
+import tarjimplay.app.capture.shizuku.ShizukuShellUserService
 import tarjimplay.app.ocr.MlKitOcrEngine
 import tarjimplay.app.pipeline.Pipeline
 import tarjimplay.app.remoteplay.WindowFrameTapper
-import tarjimplay.app.remoteplay.HdmiCaptureTarget
 import tarjimplay.app.settings.AppSettings
 import tarjimplay.app.translate.HybridTranslator
 import tarjimplay.app.tts.Narrator
@@ -33,6 +43,10 @@ import tarjimplay.core.StableTextGate
 import tarjimplay.core.SubtitleScheduler
 import tarjimplay.core.TranslationMemory
 import java.util.concurrent.atomic.AtomicBoolean
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import rikka.shizuku.Shizuku
 
 /** HDMI passthrough viewer with the same OCR → Arabic translation → subtitle/TTS pipeline as Remote Play. */
 class HdmiActivity : Activity() {
@@ -51,9 +65,46 @@ class HdmiActivity : Activity() {
     @Volatile private var pipeline: Pipeline? = null
     @Volatile private var narrator: Narrator? = null
     private val shutDown = AtomicBoolean(false)
+    private val projectionRequestCode = 7402
+    private val shizukuRequestCode = 7403
+    private var shizukuRemote: IShizukuShellService? = null
+    private var shizukuArgs: Shizuku.UserServiceArgs? = null
+    private var shizukuBound = false
+
+    private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        if (requestCode == shizukuRequestCode) {
+            runOnUiThread {
+                if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                    showStatus("تم منح TarjimPlay إذن Shizuku")
+                    bindShizukuAndCapture()
+                } else {
+                    showStatus("لم يتم منح إذن Shizuku")
+                }
+            }
+        }
+    }
+
+    private val shizukuConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            val remote = IShizukuShellService.Stub.asInterface(service)
+            shizukuRemote = remote
+            if (remote == null) {
+                showStatus("تعذر الاتصال بخدمة اختبار Shizuku")
+            } else {
+                showStatus("Shizuku متصل — جارٍ التقاط إطار واحد")
+                captureShizukuFrame(remote)
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            shizukuRemote = null
+            showStatus("انقطع اتصال خدمة Shizuku")
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         settings = AppSettings(this)
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         tvView = TvView(this)
@@ -61,8 +112,10 @@ class HdmiActivity : Activity() {
             override fun onConnectionFailed(inputId: String) = showStatus("تعذر الاتصال بمدخل HDMI")
             override fun onDisconnected(inputId: String) = showStatus("انقطع اتصال مدخل HDMI")
             override fun onVideoAvailable(inputId: String) {
-                showStatus("إشارة HDMI ظاهرة. اختر مسار الالتقاط لاختباره")
-                panel.visibility = View.VISIBLE
+                showStatus("تم عرض إشارة HDMI — جارٍ تشغيل الترجمة")
+                startProcessing()
+                mainHandler.removeCallbacks(hidePanel)
+                mainHandler.postDelayed(hidePanel, 3500L)
             }
             override fun onVideoUnavailable(inputId: String, reason: Int) =
                 showStatus("لا توجد إشارة فيديو على HDMI (رمز $reason)")
@@ -83,20 +136,18 @@ class HdmiActivity : Activity() {
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         panel.addView(controls)
         controls.addView(Button(this).apply {
-            text = "1: TvView"; isFocusable = true
-            setOnClickListener { startProcessing(HdmiCaptureTarget.TVVIEW_REGION) }
-        }, LinearLayout.LayoutParams(dp(150), dp(50)).apply { marginEnd = dp(6) })
-        controls.addView(Button(this).apply {
-            text = "2: Surface"; isFocusable = true
-            setOnClickListener { startProcessing(HdmiCaptureTarget.SURFACE_VIEW) }
-        }, LinearLayout.LayoutParams(dp(150), dp(50)).apply { marginEnd = dp(6) })
-        controls.addView(Button(this).apply {
-            text = "3: Window"; isFocusable = true
-            setOnClickListener { startProcessing(HdmiCaptureTarget.WINDOW) }
-        }, LinearLayout.LayoutParams(dp(150), dp(50)).apply { marginEnd = dp(6) })
-        controls.addView(Button(this).apply {
             text = "رجوع"; isFocusable = true; setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(dp(120), dp(50)))
+        }, LinearLayout.LayoutParams(dp(150), dp(50)).apply { marginEnd = dp(10) })
+        controls.addView(Button(this).apply {
+            text = "اختبار MediaProjection"
+            isFocusable = true
+            setOnClickListener { requestMediaProjectionTest() }
+        }, LinearLayout.LayoutParams(dp(230), dp(50)))
+        controls.addView(Button(this).apply {
+            text = "اختبار Shizuku"
+            isFocusable = true
+            setOnClickListener { requestShizukuTest() }
+        }, LinearLayout.LayoutParams(dp(210), dp(50)).apply { marginStart = dp(10) })
         root.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
 
         subtitleBox = LinearLayout(this).apply {
@@ -142,14 +193,120 @@ class HdmiActivity : Activity() {
         }
     }
 
-    private fun startProcessing(target: HdmiCaptureTarget) {
-        if (shutDown.get()) return
-        tapper?.stop(); tapper = null
-        if (pipeline != null) {
-            showStatus("تم تشغيل مسار سابق. أعد فتح شاشة HDMI لتجربة مسار آخر")
+
+    private fun requestShizukuTest() {
+        try {
+            if (Shizuku.isPreV11()) {
+                showStatus("إصدار Shizuku قديم؛ يلزم API v11 أو أحدث")
+                return
+            }
+            if (!Shizuku.pingBinder()) {
+                showStatus("Shizuku غير متصل حالياً. افتح Shizuku وتأكد أن الخدمة تعمل.")
+                return
+            }
+            if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                bindShizukuAndCapture()
+            } else {
+                showStatus("يرجى الموافقة على إذن Shizuku لـ TarjimPlay")
+                Shizuku.requestPermission(shizukuRequestCode)
+            }
+        } catch (e: Throwable) {
+            AppLog.e(TAG, "Shizuku availability/permission check failed", e)
+            showStatus("تعذر التواصل مع Shizuku: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    private fun bindShizukuAndCapture() {
+        try {
+            if (shizukuRemote != null) {
+                captureShizukuFrame(shizukuRemote!!)
+                return
+            }
+            if (shizukuBound) {
+                showStatus("جارٍ الاتصال بخدمة Shizuku…")
+                return
+            }
+            val args = Shizuku.UserServiceArgs(
+                ComponentName(this, ShizukuShellUserService::class.java)
+            ).daemon(false)
+                .processNameSuffix("tarjimplay_shizuku")
+                .tag("tarjimplay_hdmi_capture_test")
+                .version(1)
+            shizukuArgs = args
+            shizukuBound = true
+            Shizuku.bindUserService(args, shizukuConnection)
+            showStatus("جارٍ تشغيل خدمة الالتقاط عبر Shizuku…")
+        } catch (e: Throwable) {
+            shizukuBound = false
+            AppLog.e(TAG, "Shizuku UserService bind failed", e)
+            showStatus("فشل تشغيل خدمة Shizuku: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    private fun captureShizukuFrame(remote: IShizukuShellService) {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val path = "/sdcard/Pictures/TarjimPlay/shizuku_hdmi_$stamp.png"
+        Thread({
+            val result = try {
+                remote.captureScreen(path)
+            } catch (e: Throwable) {
+                "ERROR: ${e.javaClass.simpleName}: ${e.message}"
+            }
+            runOnUiThread {
+                AppLog.i(TAG, "Shizuku screencap result: $result")
+                if (result.startsWith("OK:")) {
+                    MediaScannerConnection.scanFile(
+                        this,
+                        arrayOf(path),
+                        arrayOf("image/png")
+                    ) { scannedPath, uri ->
+                        AppLog.i(TAG, "Shizuku screenshot indexed: path=$scannedPath uri=$uri")
+                    }
+                    showStatus("نجح التقاط إطار Shizuku. افتح Pictures/TarjimPlay وافحص الصورة.")
+                } else {
+                    showStatus("فشل اختبار Shizuku: $result")
+                }
+            }
+        }, "ShizukuScreenCapture").start()
+    }
+
+    private fun requestMediaProjectionTest() {
+        try {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            AppLog.i(TAG, "User requested one-frame MediaProjection HDMI test")
+            @Suppress("DEPRECATION")
+            startActivityForResult(manager.createScreenCaptureIntent(), projectionRequestCode)
+        } catch (e: Throwable) {
+            AppLog.e(TAG, "Could not request MediaProjection consent", e)
+            showStatus("تعذر بدء اختبار التقاط الشاشة")
+        }
+    }
+
+    @Deprecated("Uses the compatible Activity result callback for older TV builds")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != projectionRequestCode) return
+        if (resultCode != RESULT_OK || data == null) {
+            AppLog.i(TAG, "MediaProjection permission denied/cancelled by user")
+            showStatus("تم إلغاء إذن التقاط الشاشة")
             return
         }
-        showStatus("اختبار مسار $target — انتظر ظهور نتيجة إطار حقيقي")
+        try {
+            val serviceIntent = Intent(this, ProjectionCaptureService::class.java).apply {
+                putExtra(ProjectionCaptureService.EXTRA_RESULT_CODE, resultCode)
+                putExtra(ProjectionCaptureService.EXTRA_DATA, data)
+            }
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
+            showStatus("بدأ اختبار MediaProjection — انتظر النتيجة في التشخيص")
+        } catch (e: Throwable) {
+            AppLog.e(TAG, "Could not start MediaProjection test service", e)
+            showStatus("تعذر تشغيل خدمة اختبار MediaProjection")
+        }
+    }
+
+    private fun startProcessing() {
+        if (shutDown.get() || pipeline != null) return
         val speak: (String) -> Unit = if (settings.ttsEnabled) {
             val speed = settings.ttsSpeed
             val voice = Narrator(this).also { narrator = it }
@@ -188,10 +345,10 @@ class HdmiActivity : Activity() {
             }
         )
         pipeline = pipe
-        tapper = WindowFrameTapper(window, tvView, target, 700L, 1280) { bitmap ->
+        tapper = WindowFrameTapper(window, 700L, 1280) { bitmap ->
             pipe.processFrame(bitmap, SystemClock.elapsedRealtime())
         }.also { it.start() }
-        AppLog.i(TAG, "HDMI OCR/translation pipeline started target=$target")
+        AppLog.i(TAG, "HDMI OCR/translation pipeline started")
     }
 
     private fun findHdmiInputs(): List<TvInputInfo> {
@@ -253,6 +410,14 @@ class HdmiActivity : Activity() {
 
     override fun onDestroy() {
         shutdown()
+        Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        val args = shizukuArgs
+        if (shizukuBound && args != null) {
+            try { Shizuku.unbindUserService(args, shizukuConnection, true) }
+            catch (e: Throwable) { AppLog.e(TAG, "Shizuku unbind failed", e) }
+        }
+        shizukuBound = false
+        shizukuRemote = null
         if (::tvView.isInitialized) tvView.reset()
         super.onDestroy()
     }
