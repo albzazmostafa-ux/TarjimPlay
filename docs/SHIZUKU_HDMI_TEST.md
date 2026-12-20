@@ -28,3 +28,8 @@ once; it does not bypass HDCP or protected HDMI video. It does not stream frames
 
 The Shizuku API dependency is 13.1.5. The official API guide recommends UserService for executing
 code with shell identity; the older `newProcess` API is deprecated.
+
+
+## Verified result report (1.9.4)
+
+The test now reports separate verified stages: Shizuku permission/service connection, `screencap` exit status, PNG signature, PNG dimensions, Android bitmap decoding, file size, and a sampled brightness estimate. A successful result means only that a valid screenshot was captured from the Android display. Brightness is a heuristic and cannot identify the HDMI source. TarjimPlay must never claim "PS5/HDMI capture succeeded" solely because a PNG was created or contains non-black pixels. The user must visually inspect the saved image to confirm PS5 content. Any failed stage is reported as failure with its stage and technical details.

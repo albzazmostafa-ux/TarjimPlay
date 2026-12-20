@@ -62,3 +62,7 @@ java -ea -cp build tarjimplay.core.CoreTests
 
 ## Permanent diagnostic export requirement
 Every build includes the Diagnostics screen action **Download error log**, which saves a UTF-8 TXT report through the Android document picker. See `LOG_EXPORT_STANDARD.md`; retain this in all future variants.
+
+
+## Honest Shizuku result reporting (1.9.4)
+The HDMI test distinguishes successful Android screenshot creation from actual PS5-over-HDMI visibility. It validates the screencap exit code, PNG signature, dimensions, and bitmap decoding; brightness is only a heuristic. The app explicitly marks HDMI/PS5 source as unverified until the saved image is visually checked.

@@ -1,6 +1,7 @@
 package tarjimplay.app.ui
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.ComponentName
 import android.content.ServiceConnection
@@ -253,8 +254,8 @@ class HdmiActivity : Activity() {
                 "ERROR: ${e.javaClass.simpleName}: ${e.message}"
             }
             runOnUiThread {
-                AppLog.i(TAG, "Shizuku screencap result: $result")
-                if (result.startsWith("OK:")) {
+                AppLog.i(TAG, "Shizuku screencap diagnostic result: $result")
+                if (result.startsWith("OK_CAPTURE|")) {
                     MediaScannerConnection.scanFile(
                         this,
                         arrayOf(path),
@@ -262,12 +263,65 @@ class HdmiActivity : Activity() {
                     ) { scannedPath, uri ->
                         AppLog.i(TAG, "Shizuku screenshot indexed: path=$scannedPath uri=$uri")
                     }
-                    showStatus("نجح التقاط إطار Shizuku. افتح Pictures/TarjimPlay وافحص الصورة.")
+                    showShizukuCaptureReport(result, path)
                 } else {
-                    showStatus("فشل اختبار Shizuku: $result")
+                    AppLog.e(TAG, "Shizuku capture FAILED: $result")
+                    showStatus("فشل الاختبار فعلياً — راجع تفاصيل التقرير")
+                    AlertDialog.Builder(this)
+                        .setTitle("نتيجة اختبار Shizuku: فشل")
+                        .setMessage(formatShizukuFailure(result))
+                        .setPositiveButton("حسناً", null)
+                        .show()
                 }
             }
         }, "ShizukuScreenCapture").start()
+    }
+
+
+    /** Reports only facts verified by the shell service; it never equates a valid PNG with PS5 capture. */
+    private fun showShizukuCaptureReport(result: String, path: String) {
+        fun field(name: String): String? = Regex("(?:^|\\|)" + Regex.escape(name) + "=([^|]+)")
+            .find(result)?.groupValues?.getOrNull(1)
+        val width = field("width") ?: "غير معروف"
+        val height = field("height") ?: "غير معروف"
+        val bytes = field("bytes") ?: "غير معروف"
+        val visible = field("visible_percent")?.toDoubleOrNull()
+        val avg = field("average_luminance")?.toDoubleOrNull()
+        val contentVerdict = when {
+            visible == null -> "لم يمكن تحليل سطوع الصورة"
+            visible < 2.0 -> "الصورة شبه سوداء (أقل من 2% بكسلات مضيئة)"
+            visible < 10.0 -> "الصورة داكنة؛ مصدر المحتوى غير مؤكد"
+            else -> "توجد تفاصيل/إضاءة في الصورة، لكن هذا لا يثبت أنها صورة PS5"
+        }
+        val report = buildString {
+            appendLine("1) تنفيذ أمر screencap: ناجح")
+            appendLine("2) التحقق من توقيع PNG: ناجح")
+            appendLine("3) فك ترميز الصورة: ناجح")
+            appendLine("4) أبعاد الصورة: ${width} × ${height}")
+            appendLine("5) حجم الملف: $bytes بايت")
+            appendLine("6) نسبة البكسلات المضيئة: ${visible?.let { String.format(Locale.US, "%.1f%%", it) } ?: "غير متاحة"}")
+            appendLine("7) متوسط السطوع: ${avg?.let { String.format(Locale.US, "%.1f", it) } ?: "غير متاح"}")
+            appendLine()
+            appendLine("تحليل المحتوى: $contentVerdict")
+            appendLine()
+            appendLine("النتيجة النهائية: نجح التقاط صورة صالحة من شاشة Android.")
+            appendLine("لم يتم إثبات أن الصورة تحتوي على فيديو PS5 من HDMI. يجب فتح الصورة ومراجعتها بصرياً.")
+            appendLine()
+            append("مسار الملف: $path")
+        }
+        AppLog.i(TAG, "Shizuku validation: command=PASS png=PASS decode=PASS visible=${visible ?: -1.0} ; HDMI/PS5 source=UNVERIFIED")
+        showStatus("نجح التقاط صورة صالحة؛ ظهور PS5 لم يُثبت بعد")
+        AlertDialog.Builder(this)
+            .setTitle("نتيجة اختبار Shizuku: نجح الالتقاط")
+            .setMessage(report)
+            .setPositiveButton("حسناً", null)
+            .show()
+    }
+
+    private fun formatShizukuFailure(result: String): String {
+        val stage = Regex("(?:^|\\|)stage=([^|]+)").find(result)?.groupValues?.getOrNull(1) ?: "غير محدد"
+        val details = result.replace('|', '\n')
+        return "فشل الاختبار عند المرحلة: $stage\n\nالتفاصيل التقنية:\n$details\n\nلم يتم تسجيل نجاح الالتقاط. صدّر سجل الأخطاء لإرساله للتحليل."
     }
 
     private fun requestMediaProjectionTest() {
