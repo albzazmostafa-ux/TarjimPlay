@@ -406,20 +406,55 @@ class HdmiActivity : Activity() {
     }
 
     private fun findHdmiInputs(): List<TvInputInfo> {
-        val manager = getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager ?: return emptyList()
-        return manager.getTvInputList().filter {
+        val manager = getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager
+        if (manager == null) {
+            AppLog.e(TAG, "TV_INPUT_SERVICE is unavailable")
+            return emptyList()
+        }
+        val found = manager.getTvInputList().filter {
             it.getType() == TvInputInfo.TYPE_HDMI && it.isPassthroughInput()
-        }.sortedBy { it.loadLabel(this).toString().lowercase() }
+        }
+        found.forEach { input ->
+            val label = input.loadLabel(this).toString()
+            val state = manager.getInputState(input.id)
+            AppLog.i(TAG, "HDMI input discovered label=$label id=${input.id} state=$state")
+        }
+        return found.sortedBy { it.loadLabel(this).toString().lowercase() }
+    }
+
+    /**
+     * Resolve the requested HDMI port only when the Android TV input label explicitly
+     * identifies that port. Never assume the alphabetically first input is HDMI 1.
+     * TCL's system TV app has additional internal port-mapping APIs, but those are not
+     * safe to call from an ordinary third-party application.
+     */
+    private fun findInputForPort(port: Int): TvInputInfo? {
+        val wanted = Regex("(?i)HDMI[\\s_-]*" + Regex.escape(port.toString()) + "(?![0-9])")
+        val matches = inputs.filter { input ->
+            wanted.containsMatchIn(input.loadLabel(this).toString())
+        }
+        if (matches.size > 1) {
+            AppLog.e(TAG, "Ambiguous HDMI port mapping for port=$port matches=" +
+                matches.joinToString { "${it.loadLabel(this)}:${it.id}" })
+            return null
+        }
+        return matches.singleOrNull()
     }
 
     private fun tune(port: Int) {
         val manager = getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager
-        if (manager == null || port != 1 || inputs.isEmpty()) {
+        if (manager == null || port != 1) {
             showStatus("هذا الإصدار مخصص لمدخل HDMI 1 فقط"); return
         }
-        val input = inputs[0]
+        val input = findInputForPort(port)
+        if (input == null) {
+            val labels = inputs.joinToString { "${it.loadLabel(this)} (${it.id})" }
+            AppLog.e(TAG, "Could not safely identify HDMI $port from TV input labels: $labels")
+            showStatus("لم أستطع تأكيد أي مدخل هو HDMI 1. لن أختار مدخلاً عشوائياً.")
+            return
+        }
         val state = manager.getInputState(input.id)
-        AppLog.i(TAG, "tune locked HDMI 1 label=${input.loadLabel(this)} id=${input.id} state=$state")
+        AppLog.i(TAG, "tune verified HDMI 1 label=${input.loadLabel(this)} id=${input.id} state=$state")
         if (state != TvInputManager.INPUT_STATE_CONNECTED) {
             showStatus("HDMI 1 غير متصل حسب نظام التلفاز"); return
         }
