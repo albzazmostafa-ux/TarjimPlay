@@ -12,8 +12,8 @@ android {
         applicationId = "com.tarjimplay.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 17
-        versionName = "1.9.4-shizuku-verified-result"
+        versionCode = 18
+        versionName = "1.9.6-clear-diagnostics"
         ndk { abiFilters += listOf("armeabi-v7a") }
     }
 

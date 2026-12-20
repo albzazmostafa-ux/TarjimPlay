@@ -23,6 +23,7 @@ import android.os.IBinder
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import tarjimplay.app.AppLog
+import tarjimplay.app.HdmiCheckState
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -54,6 +55,7 @@ class ProjectionCaptureService : Service() {
             intent?.getParcelableExtra(EXTRA_DATA)
         }
         if (resultCode == 0 || data == null) {
+            HdmiCheckState.set(this, "projection", HdmiCheckState.FAIL, "لم تصل بيانات موافقة MediaProjection إلى خدمة الالتقاط.")
             AppLog.e(TAG, "MediaProjection test: missing screen-capture consent data")
             stopSelf()
             return START_NOT_STICKY
@@ -90,6 +92,7 @@ class ProjectionCaptureService : Service() {
                     return@setOnImageAvailableListener
                 }
                 val image = try { source.acquireLatestImage() } catch (e: Throwable) {
+                    HdmiCheckState.set(this@ProjectionCaptureService, "projection", HdmiCheckState.FAIL, "فشل استلام الإطار: ${e.javaClass.simpleName}: ${e.message}")
                     AppLog.e(TAG, "MediaProjection acquireLatestImage failed", e)
                     null
                 } ?: return@setOnImageAvailableListener
@@ -105,12 +108,14 @@ class ProjectionCaptureService : Service() {
             AppLog.i(TAG, "MediaProjection started: virtual display ${width}x${height}; waiting for one frame")
             handler?.postDelayed({
                 if (!finished.get()) {
+                    HdmiCheckState.set(this@ProjectionCaptureService, "projection", HdmiCheckState.FAIL, "لم يصل أي إطار خلال 8 ثوانٍ.")
                     AppLog.e(TAG, "MediaProjection timeout: no frame received within 8 seconds")
                     cleanup()
                     stopSelf()
                 }
             }, 8000L)
         } catch (e: Throwable) {
+            HdmiCheckState.set(this, "projection", HdmiCheckState.FAIL, "فشل إعداد MediaProjection: ${e.javaClass.simpleName}: ${e.message}")
             AppLog.e(TAG, "MediaProjection setup failed", e)
             cleanup()
             stopSelf()
@@ -166,11 +171,15 @@ class ProjectionCaptureService : Service() {
             bitmap.recycle()
             AppLog.i(TAG, "MediaProjection FRAME SAVED: $uri; ${imageWidth}x${imageHeight}; meanLuma=${"%.1f".format(Locale.US, mean)} maxLuma=$max")
             if (mean < 3.0 && max < 12) {
+                HdmiCheckState.set(this, "projection", HdmiCheckState.FAIL, "تم حفظ PNG لكن الإطار أسود تقريباً؛ قد لا يسمح نظام التلفاز بالتقاط طبقة فيديو HDMI.")
                 AppLog.e(TAG, "MediaProjection result: captured frame is effectively BLACK. HDMI video may be excluded/protected by TV firmware.")
             } else {
+                HdmiCheckState.set(this, "projection", HdmiCheckState.PASS, "تم حفظ إطار غير أسود من الشاشة. افتح PNG وتحقق هل يظهر مشهد PS5؛ السطوع وحده لا يثبت المصدر.")
+                HdmiCheckState.set(this, "ps5_image", HdmiCheckState.WARN, "الصورة غير سوداء، لكن يجب فتحها والتأكد أنها تعرض لعبة PS5 وليست واجهة التلفاز.")
                 AppLog.i(TAG, "MediaProjection result: NON-BLACK frame captured. Open saved PNG to verify whether it contains PS5 video.")
             }
         } catch (e: Throwable) {
+            HdmiCheckState.set(this, "projection", HdmiCheckState.FAIL, "فشل حفظ/تحليل الإطار: ${e.javaClass.simpleName}: ${e.message}")
             AppLog.e(TAG, "MediaProjection image save failed", e)
         } finally {
             try { image.close() } catch (_: Throwable) {}

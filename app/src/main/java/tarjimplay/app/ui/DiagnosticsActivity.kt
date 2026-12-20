@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import tarjimplay.app.AppLog
+import tarjimplay.app.HdmiCheckState
 import tarjimplay.app.R
 import tarjimplay.app.settings.AppSettings
 
@@ -50,6 +51,11 @@ class DiagnosticsActivity : Activity() {
             setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(dp(180), dp(48)))
         buttons.addView(Button(this).apply {
+            text = "تحديث الفحص"
+            isFocusable = true
+            setOnClickListener { render() }
+        }, LinearLayout.LayoutParams(dp(150), dp(48)).apply { leftMargin = dp(10) })
+        buttons.addView(Button(this).apply {
             text = getString(R.string.btn_clear_log)
             isFocusable = true
             setOnClickListener {
@@ -63,9 +69,34 @@ class DiagnosticsActivity : Activity() {
             setOnClickListener { beginExport() }
         }, LinearLayout.LayoutParams(dp(210), dp(48)).apply { leftMargin = dp(10) })
         root.addView(buttons)
+        val confirmationRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        confirmationRow.addView(Button(this).apply {
+            text = "الصورة تعرض لعبة PS5"
+            isFocusable = true
+            setOnClickListener {
+                HdmiCheckState.set(this@DiagnosticsActivity, "ps5_image", HdmiCheckState.PASS, "أكد المستخدم بعد فتح الصورة أنها تعرض مشهد لعبة PS5، وليس واجهة التلفاز فقط.")
+                AppLog.i("Diagnostics", "User visually confirmed PS5 image")
+                render()
+            }
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        confirmationRow.addView(Button(this).apply {
+            text = "الصورة لا تعرض PS5"
+            isFocusable = true
+            setOnClickListener {
+                HdmiCheckState.set(this@DiagnosticsActivity, "ps5_image", HdmiCheckState.FAIL, "أكد المستخدم أن الصورة لا تعرض مشهد PS5؛ نحتاج مسار التقاط مختلفاً أو صلاحيات/واجهات أخرى.")
+                AppLog.i("Diagnostics", "User visually confirmed PS5 image is absent")
+                render()
+            }
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(10) })
+        root.addView(confirmationRow)
 
         setContentView(root)
         render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::body.isInitialized) render()
     }
 
     private fun beginExport() {
@@ -138,6 +169,9 @@ class DiagnosticsActivity : Activity() {
         text.append("Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n")
         text.append("ABI: ").append(Build.SUPPORTED_ABIS.joinToString(",")).append('\n')
         text.append("Native library: ").append(nativeStatus).append('\n')
+        text.append("\n================ فحص HDMI المبسّط ================\n")
+        text.append(HdmiCheckState.summary(this)).append('\n')
+        text.append("\n================ معلومات الجهاز ================\n")
         text.append("Registered: ").append(settings.isRegistered)
             .append("  host=").append(settings.hostIp)
             .append("  ps5=").append(settings.isPs5).append('\n')
