@@ -70,7 +70,7 @@ class WindowFrameTapper(
                             bitmap.recycle()
                         } else {
                             if (captured == 1L) {
-                                onCaptureStatus("PASS", "وصل إطار غير أسود عبر PixelCopy. افتح الصورة/تحقق من النص؛ هذا لا يثبت وحده أن المحتوى من PS5.")
+                                onCaptureStatus("WARN", "وصل إطار غير أسود عبر PixelCopy، لكن لم يثبت أنه من PS5. يلزم التحقق من محتوى اللعبة قبل اعتبار الالتقاط ناجحاً.")
                             }
                             if (captured == 1L || captured % 30L == 0L) {
                                 AppLog.i(TAG, "HDMI frame captured: ${bitmap.width}x${bitmap.height}, " +

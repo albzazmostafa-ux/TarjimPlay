@@ -7,6 +7,8 @@ import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
+import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
 
 /**
  * Runs inside Shizuku's UserService process as shell (UID 2000) when Shizuku
@@ -35,12 +37,59 @@ class ShizukuShellUserService : IShizukuShellService.Stub() {
                 return "ERROR|stage=PREPARE_FILE|message=Cannot replace old screenshot"
             }
 
-            val process = Runtime.getRuntime().exec(
-                arrayOf("/system/bin/screencap", "-p", absolutePngPath)
-            )
-            val stdout = process.inputStream.bufferedReader().use { it.readText() }
-            val stderr = process.errorStream.bufferedReader().use { it.readText() }
-            val exitCode = process.waitFor()
+            // Capture PNG through stdout. This avoids screencap's direct-path write
+            // restrictions on some Android TV builds and prevents stdout/stderr deadlocks.
+            val process = ProcessBuilder("/system/bin/screencap", "-p").start()
+            val stderrText = StringBuilder()
+            val stderrThread = Thread {
+                try {
+                    process.errorStream.bufferedReader().use { reader ->
+                        val buffer = CharArray(1024)
+                        while (true) {
+                            val count = reader.read(buffer)
+                            if (count < 0) break
+                            synchronized(stderrText) { stderrText.append(buffer, 0, count) }
+                        }
+                    }
+                } catch (_: Throwable) { }
+            }.apply { name = "ShizukuScreencapStderr"; isDaemon = true; start() }
+
+            val byteCount = java.util.concurrent.atomic.AtomicLong(0L)
+            val stdoutFailure = java.util.concurrent.atomic.AtomicReference<String?>(null)
+            val stdoutThread = Thread {
+                try {
+                    FileOutputStream(output).use { fileOut ->
+                        process.inputStream.use { input ->
+                            val buffer = ByteArray(16 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                fileOut.write(buffer, 0, count)
+                                byteCount.addAndGet(count.toLong())
+                            }
+                        }
+                        fileOut.flush()
+                        fileOut.fd.sync()
+                    }
+                } catch (error: Throwable) {
+                    stdoutFailure.set(error.javaClass.simpleName + ": " + (error.message ?: "no details"))
+                }
+            }.apply { name = "ShizukuScreencapPng"; isDaemon = true; start() }
+
+            val completed = process.waitFor(12, TimeUnit.SECONDS)
+            if (!completed) {
+                process.destroyForcibly()
+                process.waitFor(2, TimeUnit.SECONDS)
+                stdoutThread.join(2000L)
+                stderrThread.join(1000L)
+                return "ERROR|stage=SCREENCAP_TIMEOUT|uid=${android.os.Process.myUid()}|bytes=${byteCount.get()}|message=screencap exceeded 12 seconds"
+            }
+            stdoutThread.join(2000L)
+            stderrThread.join(1000L)
+            val stderr = synchronized(stderrText) { stderrText.toString() }
+            val exitCode = process.exitValue()
+            val stdout = "PNG bytes written=${byteCount.get()}"
+            stdoutFailure.get()?.let { return "ERROR|stage=PNG_WRITE|uid=${android.os.Process.myUid()}|message=${clean(it)}|stderr=${clean(stderr)}" }
             val uid = android.os.Process.myUid()
 
             if (exitCode != 0) {

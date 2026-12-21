@@ -98,7 +98,18 @@ class MlKitTranslator(context: Context) : Translator {
             .addOnFailureListener { error ->
                 downloading.set(false)
                 AppLog.e(TAG, "Translation model download failed", error)
-                // Keep queued requests. A later OCR line retries the model download.
+                // Do not leave the first subtitle waiting forever when model download fails.
+                // Complete queued requests as failures; the next OCR line may retry download.
+                val failed = synchronized(lock) {
+                    buildList {
+                        while (pending.isNotEmpty()) add(pending.removeFirst())
+                    }
+                }
+                failed.forEach { request ->
+                    try { request.callback(null) } catch (callbackError: Throwable) {
+                        AppLog.e(TAG, "Queued translation failure callback threw", callbackError)
+                    }
+                }
             }
     }
 

@@ -24,6 +24,7 @@ object HdmiCheckState {
         set(context, "unified_test", UNKNOWN, "لم يُنفّذ الاختبار الموحّد للصورة وShizuku بعد")
         set(context, "ps5_image", UNKNOWN, "لم يتم التأكد بصرياً من ظهور صورة PS5")
         set(context, "pipeline", UNKNOWN, "لم يبدأ مسار OCR والترجمة بعد")
+        set(context, "translation", UNKNOWN, "لم تصل نتيجة ترجمة بعد")
     }
 
     fun set(context: Context, key: String, status: String, detail: String) {
@@ -68,7 +69,9 @@ object HdmiCheckState {
         "",
         line(context, "ps5_image", "التأكد من أن الصورة هي صورة PS5 فعلاً"),
         "",
-        line(context, "pipeline", "تشغيل مسار OCR والترجمة"),
+        line(context, "pipeline", "تشغيل مسار OCR واكتشاف النص"),
+        "",
+        line(context, "translation", "وصول نتيجة الترجمة إلى الشاشة"),
         "",
         "مهم: افتح الصورة المحفوظة أولاً من تطبيق الصور/المعرض داخل مجلد Pictures/TarjimPlay. إذا رأيت مشهد لعبة PS5 اضغط زر (الصورة تعرض لعبة PS5)، وإذا رأيت واجهة التلفاز أو صورة سوداء اضغط الزر الآخر. لا تضغط أي زر قبل مشاهدة الصورة."
     ).joinToString("\n")

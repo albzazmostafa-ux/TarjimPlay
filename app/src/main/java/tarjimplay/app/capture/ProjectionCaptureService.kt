@@ -175,7 +175,7 @@ class ProjectionCaptureService : Service() {
                 HdmiCheckState.set(this, "projection", HdmiCheckState.FAIL, "تم حفظ PNG لكن الإطار أسود تقريباً؛ قد لا يسمح نظام التلفاز بالتقاط طبقة فيديو HDMI.")
                 AppLog.e(TAG, "MediaProjection result: captured frame is effectively BLACK. HDMI video may be excluded/protected by TV firmware.")
             } else {
-                HdmiCheckState.set(this, "projection", HdmiCheckState.PASS, "تم حفظ إطار غير أسود من الشاشة. افتح PNG وتحقق هل يظهر مشهد PS5؛ السطوع وحده لا يثبت المصدر.")
+                HdmiCheckState.set(this, "projection", HdmiCheckState.WARN, "تم حفظ إطار غير أسود، لكن لم يثبت أنه من PS5. افتح PNG وتحقق بصرياً؛ السطوع وحده لا يثبت المصدر.")
                 HdmiCheckState.set(this, "ps5_image", HdmiCheckState.WARN, "الصورة غير سوداء، لكن يجب فتحها والتأكد أنها تعرض لعبة PS5 وليست واجهة التلفاز.")
                 AppLog.i(TAG, "MediaProjection result: NON-BLACK frame captured. Open saved PNG to verify whether it contains PS5 video.")
             }

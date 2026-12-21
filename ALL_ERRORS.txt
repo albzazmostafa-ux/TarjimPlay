@@ -1,4 +1,21 @@
-BUILD NOT RUN IN THIS WORKSPACE.
-Reason: Gradle executable and Android SDK are not installed in this environment.
-Static checks completed: all 14 Android XML resources parsed; every static XML Button uses the focus selectors; HDMI activity declaration and button wiring verified; project version remains 1.9.0-dev.
-A real Android APK build is still required. The GitHub Actions workflow now uploads ALL_ERRORS.txt and the full build-log.txt after each run.
+TarjimPlay 1.9.10 - source validation report
+
+Android APK build: NOT RUN in this editing environment.
+Reason: Android SDK and Gradle executable/wrapper are not installed here.
+Required final verification: run the included .github/workflows/build-apk.yml on GitHub Actions.
+
+Checks completed locally:
+- Core Java tests: 64/64 passed.
+- Android XML resources: 14/14 parsed successfully.
+- Kotlin syntax scan: no parser/syntax errors detected in modified Kotlin files.
+
+Modified areas:
+- HDMI input selection: prefer unique PlayStation 5/PS5 TV Input label; HDMI 1 fallback only if no PS5-labelled input exists.
+- Shizuku screencap: capture PNG from stdout, collect stderr independently, bounded process wait, file/signature/dimension/decode validation.
+- Shizuku lifecycle: avoid late dialogs/status updates after Activity destruction; standalone connection timeout.
+- Tests: independent MediaProjection-only and Shizuku-only buttons plus existing unified sequential test.
+- Capture verdicts: non-black PixelCopy/MediaProjection frames remain unverified until the user confirms PS5 content.
+- Translation: log OCR candidates and translation submission/results; fail queued ML Kit requests if model download fails instead of leaving them pending forever.
+- TXT export to Downloads/TarjimPlay preserved.
+
+No claim is made that Android compilation or device-side capture has passed until GitHub Actions and the TCL TV test are completed.

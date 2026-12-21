@@ -33,6 +33,7 @@ class Pipeline(
     private val gate: StableTextGate?,
     private val show: (String) -> Unit,
     private val onRecognized: (List<String>) -> Unit = {},
+    private val onTranslationFailed: (String) -> Unit = {},
 ) {
     private val busy = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
@@ -62,7 +63,9 @@ class Pipeline(
                 if (closed.get()) return@recognize
                 if (lines.isNotEmpty()) onRecognized(lines)
                 for (line in lines) {
-                    if (gate == null || gate.offer(line, nowMs)) handleLine(line, nowMs)
+                    val stable = gate == null || gate.offer(line, nowMs)
+                    AppLog.i(TAG, "OCR line candidate chars=${line.length}; stable=$stable")
+                    if (stable) handleLine(line, nowMs)
                 }
             } finally {
                 // Recycle the crop (if it is a separate allocation) and always the source —
@@ -98,13 +101,21 @@ class Pipeline(
         if (!scheduler.offer(line, nowMs)) return
         val known = memory.fuzzyLookup(line, 0.85)
         if (known.isPresent) {
+            AppLog.i(TAG, "Translation memory hit for OCR line chars=${line.length}")
             show(known.get())
             return
         }
+        AppLog.i(TAG, "Submitting OCR line to translator: ${line.take(160)}")
         translator.translate(line) { translated ->
-            if (translated != null && !closed.get()) {
-                memory.put(line, translated)
-                show(translated)
+            if (!closed.get()) {
+                if (!translated.isNullOrBlank()) {
+                    memory.put(line, translated)
+                    AppLog.i(TAG, "Translation completed for OCR line chars=${line.length}")
+                    show(translated)
+                } else {
+                    AppLog.e(TAG, "Translation returned null/blank for OCR line: ${line.take(160)}")
+                    onTranslationFailed(line)
+                }
             }
         }
     }
