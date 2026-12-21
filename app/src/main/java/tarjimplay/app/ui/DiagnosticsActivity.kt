@@ -74,7 +74,7 @@ class DiagnosticsActivity : Activity() {
         root.addView(buttons)
         val confirmationRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         confirmationRow.addView(Button(this).apply {
-            text = "الصورة تعرض لعبة PS5"
+            text = "تأكيد يدوي: صورة Shizuku تعرض لعبة PS5"
             isFocusable = true
             setOnClickListener {
                 HdmiCheckState.set(this@DiagnosticsActivity, "ps5_image", HdmiCheckState.PASS, "أكد المستخدم بعد فتح الصورة أنها تعرض مشهد لعبة PS5، وليس واجهة التلفاز فقط.")
@@ -83,7 +83,7 @@ class DiagnosticsActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
         confirmationRow.addView(Button(this).apply {
-            text = "الصورة لا تعرض PS5"
+            text = "تأكيد يدوي: صورة Shizuku لا تعرض PS5"
             isFocusable = true
             setOnClickListener {
                 HdmiCheckState.set(this@DiagnosticsActivity, "ps5_image", HdmiCheckState.FAIL, "أكد المستخدم أن الصورة لا تعرض مشهد PS5؛ نحتاج مسار التقاط مختلفاً أو صلاحيات/واجهات أخرى.")
@@ -179,6 +179,7 @@ class DiagnosticsActivity : Activity() {
         text.append("Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n")
         text.append("ABI: ").append(Build.SUPPORTED_ABIS.joinToString(",")).append('\n')
         text.append("Native library: ").append(nativeStatus).append('\n')
+        text.append("\nملاحظة التوصيل: PlayStation 5 هو اسم العرض للمدخل الموصول فعلياً بكيبل HDMI 1 على تلفازك؛ لا نعامله كمنفذ ثانٍ.\n")
         text.append("\n================ فحص HDMI المبسّط ================\n")
         text.append(HdmiCheckState.summary(this)).append('\n')
         text.append("\n================ معلومات الجهاز ================\n")

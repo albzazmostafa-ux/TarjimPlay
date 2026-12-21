@@ -21,7 +21,7 @@ object HdmiCheckState {
         set(context, "shizuku", UNKNOWN, "لم يُختبر اتصال Shizuku بعد")
         set(context, "shizuku_capture", UNKNOWN, "لم يُختبر التقاط Shizuku بعد")
         set(context, "projection", UNKNOWN, "لم يُختبر التقاط MediaProjection بعد")
-        set(context, "unified_test", UNKNOWN, "لم يُنفّذ الاختبار الموحّد للصورة وShizuku بعد")
+        set(context, "unified_test", UNKNOWN, "المسارات مستقلة في هذا الإصدار؛ اختبر الصورة وShizuku كلٌّ بزر منفصل")
         set(context, "ps5_image", UNKNOWN, "لم يتم التأكد بصرياً من ظهور صورة PS5")
         set(context, "pipeline", UNKNOWN, "لم يبدأ مسار OCR والترجمة بعد")
         set(context, "translation", UNKNOWN, "لم تصل نتيجة ترجمة بعد")
@@ -53,7 +53,7 @@ object HdmiCheckState {
         "",
         line(context, "tv_service", "خدمة مداخل التلفاز"),
         "",
-        line(context, "hdmi1", "التعرّف على HDMI 1"),
+        line(context, "hdmi1", "مدخل PS5 نفسه (كيبل HDMI 1؛ قد يظهر باسم PlayStation 5)"),
         "",
         line(context, "video", "وصول إشارة الفيديو إلى TvView"),
         "",
@@ -61,7 +61,7 @@ object HdmiCheckState {
         "",
         line(context, "projection", "مسار التقاط الشاشة عبر MediaProjection"),
         "",
-        line(context, "unified_test", "الاختبار الموحّد: الصورة ثم Shizuku"),
+        line(context, "unified_test", "الاختبار الموحّد (غير مستخدم؛ الاختبارات مستقلة)"),
         "",
         line(context, "shizuku_capture", "مسار التقاط الشاشة عبر Shizuku / ADB"),
         "",
@@ -73,6 +73,6 @@ object HdmiCheckState {
         "",
         line(context, "translation", "وصول نتيجة الترجمة إلى الشاشة"),
         "",
-        "مهم: افتح الصورة المحفوظة أولاً من تطبيق الصور/المعرض داخل مجلد Pictures/TarjimPlay. إذا رأيت مشهد لعبة PS5 اضغط زر (الصورة تعرض لعبة PS5)، وإذا رأيت واجهة التلفاز أو صورة سوداء اضغط الزر الآخر. لا تضغط أي زر قبل مشاهدة الصورة."
+        "توضيح التوصيل: اسم PlayStation 5 الذي تعرضه TCL هو الاسم الودّي للمدخل نفسه الموصول بكيبل HDMI 1؛ لا يعني وجود مدخلين مختلفين. اختبار MediaProjection يعرض الصورة داخل TarjimPlay مباشرة بعد التقاطها. لا يبدأ OCR أو الترجمة تلقائياً."
     ).joinToString("\n")
 }

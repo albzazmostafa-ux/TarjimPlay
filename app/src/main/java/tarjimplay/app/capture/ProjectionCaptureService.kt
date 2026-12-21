@@ -171,6 +171,7 @@ class ProjectionCaptureService : Service() {
             output.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
             AppLog.i(TAG, "MediaProjection FRAME SAVED: $uri; ${imageWidth}x${imageHeight}; meanLuma=${"%.1f".format(Locale.US, mean)} maxLuma=$max")
+            sendBroadcast(Intent(ACTION_CAPTURE_COMPLETE).setPackage(packageName).putExtra(EXTRA_IMAGE_URI, uri.toString()))
             if (mean < 3.0 && max < 12) {
                 HdmiCheckState.set(this, "projection", HdmiCheckState.FAIL, "تم حفظ PNG لكن الإطار أسود تقريباً؛ قد لا يسمح نظام التلفاز بالتقاط طبقة فيديو HDMI.")
                 AppLog.e(TAG, "MediaProjection result: captured frame is effectively BLACK. HDMI video may be excluded/protected by TV firmware.")
@@ -235,6 +236,8 @@ class ProjectionCaptureService : Service() {
     companion object {
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_DATA = "result_data"
+        const val ACTION_CAPTURE_COMPLETE = "tarjimplay.app.action.PROJECTION_CAPTURE_COMPLETE"
+        const val EXTRA_IMAGE_URI = "image_uri"
         private const val TAG = "MediaProjectionTest"
         private const val NOTIFICATION_ID = 7401
     }

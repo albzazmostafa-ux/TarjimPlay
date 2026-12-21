@@ -8,6 +8,13 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.content.Context
 import android.graphics.Color
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
+import android.app.AlertDialog
+import android.widget.ImageView
 import android.graphics.drawable.GradientDrawable
 import android.media.tv.TvContract
 import android.media.tv.TvInputInfo
@@ -68,7 +75,7 @@ class HdmiActivity : Activity() {
     private val shutDown = AtomicBoolean(false)
     private val projectionRequestCode = 7402
     private val shizukuRequestCode = 7403
-    // Unified diagnostic flow: projection consent/capture first, Shizuku always follows.
+    // Capture checks are independent. Shizuku never starts automatically after the image test.
     @Volatile private var unifiedTestPending = false
     private val unifiedShizukuRunnable = Runnable {
         if (unifiedTestPending && !isFinishing && !isDestroyed) {
@@ -90,6 +97,14 @@ class HdmiActivity : Activity() {
     private var shizukuRemote: IShizukuShellService? = null
     private var shizukuArgs: Shizuku.UserServiceArgs? = null
     private var shizukuBound = false
+    private var projectionReceiverRegistered = false
+    private val projectionResultReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val raw = intent?.getStringExtra(ProjectionCaptureService.EXTRA_IMAGE_URI) ?: return
+            AppLog.i(TAG, "MediaProjection preview received: $raw")
+            showCapturePreview(Uri.parse(raw), "projection")
+        }
+    }
 
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
         if (requestCode == shizukuRequestCode) {
@@ -147,6 +162,9 @@ class HdmiActivity : Activity() {
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         settings = AppSettings(this)
         HdmiCheckState.reset(this)
+        val projectionFilter = IntentFilter(ProjectionCaptureService.ACTION_CAPTURE_COMPLETE)
+        ContextCompat.registerReceiver(this, projectionResultReceiver, projectionFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        projectionReceiverRegistered = true
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         tvView = TvView(this)
         tvView.setCallback(object : TvView.TvInputCallback() {
@@ -160,10 +178,8 @@ class HdmiActivity : Activity() {
             }
             override fun onVideoAvailable(inputId: String) {
                 HdmiCheckState.set(this@HdmiActivity, "video", HdmiCheckState.PASS, "أبلغ TvView عن توفر فيديو للمدخل $inputId؛ هذا لا يؤكد بعد أن بكسلات PS5 قابلة للالتقاط.")
-                showStatus("وصلت إشارة فيديو إلى TvView — جارٍ تشغيل الترجمة")
-                startProcessing()
-                mainHandler.removeCallbacks(hidePanel)
-                mainHandler.postDelayed(hidePanel, 3500L)
+                showStatus("وصل فيديو إلى نافذة التلفاز. الالتقاط والترجمة لم يبدآ؛ شغّل الترجمة يدوياً عند الحاجة.")
+                AppLog.i(TAG, "TvView video available; translation remains OFF until user presses the translation button")
             }
             override fun onVideoUnavailable(inputId: String, reason: Int) {
                 HdmiCheckState.set(this@HdmiActivity, "video", HdmiCheckState.FAIL, "TvView لا يرى فيديو على $inputId؛ رمز الحالة: $reason")
@@ -182,30 +198,43 @@ class HdmiActivity : Activity() {
             text = "جارٍ فحص مداخل HDMI…"
             setTextColor(Color.WHITE); textSize = 18f; gravity = Gravity.CENTER
         }
-        panel.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        panel.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        val inputExplanation = TextView(this).apply {
+            text = "توضيح التوصيل: PlayStation 5 هو اسم المدخل نفسه الموصول بكيبل HDMI 1، وليس منفذاً آخر. اختبارات الصورة لا تشغّل الترجمة."
+            setTextColor(0xFFE5C07B.toInt())
+            textSize = 14f
+            gravity = Gravity.CENTER
+        }
+        panel.addView(inputExplanation, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         panel.addView(controls)
         controls.addView(Button(this).apply {
             text = "رجوع"; isFocusable = true; setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(dp(150), dp(50)).apply { marginEnd = dp(10) })
         controls.addView(Button(this).apply {
-            text = "اختبار الصورة + Shizuku معاً"
+            text = "اختبار الصورة وعرضها"
             isFocusable = true
-            setOnClickListener { startUnifiedCaptureTest() }
-        }, LinearLayout.LayoutParams(dp(340), dp(50)))
+            setOnClickListener { startProjectionOnlyTest() }
+        }, LinearLayout.LayoutParams(dp(250), dp(50)))
         val independentTests = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
         independentTests.addView(Button(this).apply {
-            text = "اختبار الصورة فقط"
-            isFocusable = true
-            setOnClickListener { startProjectionOnlyTest() }
-        }, LinearLayout.LayoutParams(dp(240), dp(48)).apply { marginEnd = dp(8) })
-        independentTests.addView(Button(this).apply {
             text = "اختبار Shizuku فقط"
             isFocusable = true
             setOnClickListener { startShizukuOnlyTest() }
+        }, LinearLayout.LayoutParams(dp(240), dp(48)).apply { marginEnd = dp(8) })
+        independentTests.addView(Button(this).apply {
+            text = "تشغيل الترجمة يدوياً"
+            isFocusable = true
+            setOnClickListener {
+                if (pipeline == null) {
+                    AppLog.i(TAG, "User explicitly enabled HDMI OCR/translation")
+                    showStatus("تم تشغيل الترجمة يدوياً")
+                    startProcessing()
+                } else showStatus("الترجمة تعمل بالفعل")
+            }
         }, LinearLayout.LayoutParams(dp(240), dp(48)))
         panel.addView(independentTests, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         val reportButton = Button(this).apply {
@@ -244,8 +273,8 @@ class HdmiActivity : Activity() {
         root.addView(subtitleBox, subtitleParams)
         setContentView(root)
 
-        // Prefer the uniquely named PS5 passthrough input; only fall back to a clearly
-        // labelled HDMI 1 when the TV does not expose a PS5-specific label.
+        // Prefer TCL's friendly PS5 label. On this user's TV it aliases the same physical HDMI 1 socket.
+        // If TCL omits the friendly label, use the explicit HDMI 1 label as the same source.
         inputs = findHdmiInputs()
         inputs.forEach { input ->
             AppLog.i(TAG, "HDMI discovered label=${input.loadLabel(this)} id=${input.id}")
@@ -272,7 +301,10 @@ class HdmiActivity : Activity() {
                 showStatus("اختر مدخل PS5 من إعدادات التلفاز؛ لم يتم اختيار HDMI عشوائياً")
             } else {
                 val label = selected.loadLabel(this).toString()
-                AppLog.i(TAG, "Auto-selected HDMI input label=$label id=${selected.id} reason=${if (ps5Inputs.size == 1) "PS5_LABEL" else "HDMI1_FALLBACK"}")
+                val reason = if (ps5Inputs.size == 1) "PS5_FRIENDLY_LABEL_FOR_PHYSICAL_HDMI1" else "PHYSICAL_HDMI1"
+                AppLog.i(TAG, "Auto-selected TV input label=$label id=${selected.id} reason=$reason physicalPort=HDMI1 alias=PlayStation5")
+                HdmiCheckState.set(this, "hdmi1", HdmiCheckState.PASS,
+                    "تم اختيار مدخل PS5 المتصل فعلياً بكيبل HDMI 1. قد تعرض TCL الاسم PlayStation 5؛ الاسمان يشيران إلى التوصيل نفسه وليس إلى مدخلين مختلفين.")
                 tuneInput(selected)
             }
         }
@@ -378,6 +410,11 @@ class HdmiActivity : Activity() {
                         arrayOf("image/png")
                     ) { scannedPath, uri ->
                         AppLog.i(TAG, "Shizuku screenshot indexed: path=$scannedPath uri=$uri")
+                        if (uri != null && !isFinishing && !isDestroyed) {
+                            runOnUiThread { showCapturePreview(uri, "shizuku") }
+                        } else {
+                            showStatus("تم حفظ صورة Shizuku لكن تعذر فتح معاينتها داخل التطبيق.")
+                        }
                     }
                     showShizukuCaptureReport(result, path)
                     if (unifiedTestPending) {
@@ -435,9 +472,8 @@ class HdmiActivity : Activity() {
             append("مسار الملف: $path")
         }
         AppLog.i(TAG, "Shizuku validation: command=PASS png=PASS decode=PASS visible=${visible ?: -1.0} ; HDMI/PS5 source=UNVERIFIED")
-        showStatus("نجح التقاط صورة صالحة؛ ظهور PS5 لم يُثبت بعد")
         AppLog.i(TAG, "Shizuku capture report:\n$report")
-        showStatus("نجح حفظ صورة Shizuku. افتح Pictures/TarjimPlay للتحقق من ظهور PS5")
+        showStatus("نجح حفظ صورة Shizuku؛ جارٍ عرضها هنا للتحقق من ظهور لعبة PS5.")
     }
 
     private fun formatShizukuFailure(result: String): String {
@@ -454,7 +490,7 @@ class HdmiActivity : Activity() {
         AppLog.i(TAG, "Standalone MediaProjection test started")
         HdmiCheckState.set(this, "projection", HdmiCheckState.RUNNING,
             "بدأ اختبار MediaProjection المستقل؛ لن يتم تشغيل Shizuku تلقائياً.")
-        showStatus("اختبار الصورة المستقل: وافق على إذن التقاط الشاشة")
+        showStatus("اختبار صورة الشاشة: وافق على الطلب. سيعرض TarjimPlay الصورة هنا مباشرة؛ لن يبدأ Shizuku أو OCR أو الترجمة.")
         requestMediaProjectionTest()
     }
 
@@ -470,7 +506,7 @@ class HdmiActivity : Activity() {
         requestShizukuTest()
     }
 
-    /** Runs both diagnostics in sequence. Shizuku is never conditional on projection success. */
+    /** Legacy combined diagnostic retained for compatibility; the UI no longer starts it. */
     private fun startUnifiedCaptureTest() {
         if (unifiedTestPending) {
             showStatus("الاختبار الموحّد يعمل بالفعل؛ انتظر حتى يبدأ اختبار Shizuku")
@@ -505,8 +541,7 @@ class HdmiActivity : Activity() {
             AppLog.e(TAG, "Could not request MediaProjection consent", e)
             HdmiCheckState.set(this, "projection", HdmiCheckState.FAIL,
                 "تعذر طلب إذن MediaProjection: ${e.javaClass.simpleName}: ${e.message}")
-            showStatus("تعذر بدء اختبار الصورة — سننتقل إلى Shizuku")
-            continueUnifiedTestToShizuku("MediaProjection consent request failed")
+            showStatus("تعذر بدء اختبار الصورة. لم يبدأ Shizuku؛ شغّله من زره المستقل إذا أردت.")
         }
     }
 
@@ -517,8 +552,8 @@ class HdmiActivity : Activity() {
         if (resultCode != RESULT_OK || data == null) {
             HdmiCheckState.set(this, "projection", HdmiCheckState.FAIL, "لم تتم الموافقة على إذن التقاط الشاشة أو تم إلغاؤه.")
             AppLog.i(TAG, "MediaProjection permission denied/cancelled by user")
-            showStatus("تم إلغاء اختبار الصورة — سننتقل إلى اختبار Shizuku")
-            if (unifiedTestPending) continueUnifiedTestToShizuku("MediaProjection permission denied/cancelled")
+            showStatus("تم إلغاء اختبار الصورة. لم يبدأ Shizuku.")
+            unifiedTestPending = false
             return
         }
         try {
@@ -529,14 +564,64 @@ class HdmiActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
             else startService(serviceIntent)
             HdmiCheckState.set(this, "projection", HdmiCheckState.RUNNING, "بدأ الاختبار؛ انتظر حتى يحفظ إطاراً واحداً أو يسجل سبب الفشل.")
-            showStatus(if (unifiedTestPending) "المرحلة 1/2: اختبار الصورة جارٍ؛ سيبدأ Shizuku تلقائياً بعدها" else "بدأ اختبار MediaProjection — انتظر النتيجة في التشخيص")
-            if (unifiedTestPending) continueUnifiedTestToShizuku("MediaProjection capture started; proceed after its timeout window")
+            showStatus("جارٍ التقاط صورة واحدة. ستظهر معاينتها هنا تلقائياً؛ Shizuku والترجمة متوقفان.")
+            unifiedTestPending = false
         } catch (e: Throwable) {
             HdmiCheckState.set(this, "projection", HdmiCheckState.FAIL, "تعذر تشغيل خدمة MediaProjection: ${e.javaClass.simpleName}: ${e.message}")
             AppLog.e(TAG, "Could not start MediaProjection test service", e)
-            showStatus("تعذر تشغيل اختبار الصورة — سننتقل إلى Shizuku")
-            if (unifiedTestPending) continueUnifiedTestToShizuku("MediaProjection service failed to start")
+            showStatus("تعذر تشغيل اختبار الصورة. لم يبدأ Shizuku.")
+            unifiedTestPending = false
         }
+    }
+
+    private fun showCapturePreview(uri: Uri, source: String) {
+        if (isFinishing || isDestroyed) return
+        val bitmap = try {
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+        } catch (e: Throwable) {
+            AppLog.e(TAG, "Could not decode MediaProjection preview: $uri", e)
+            null
+        }
+        if (bitmap == null) {
+            val key = if (source == "shizuku") "shizuku_capture" else "projection"
+            HdmiCheckState.set(this, key, HdmiCheckState.FAIL, "حُفظ مرجع الصورة لكن تعذر فتحها داخل التطبيق.")
+            showStatus("تعذر عرض الصورة الملتقطة داخل التطبيق؛ راجع سجل الأخطاء.")
+            return
+        }
+        val image = ImageView(this).apply {
+            setImageBitmap(bitmap)
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.BLACK)
+            contentDescription = "معاينة صورة الشاشة الملتقطة"
+        }
+        val maxW = (resources.displayMetrics.widthPixels * 0.88f).toInt()
+        val maxH = (resources.displayMetrics.heightPixels * 0.68f).toInt()
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (source == "shizuku") "معاينة صورة Shizuku" else "معاينة صورة MediaProjection")
+            .setMessage("افحص المعاينة نفسها: هل تظهر لعبة PS5، أم واجهة التلفاز/تطبيق TarjimPlay، أم صورة سوداء؟ لا تعتمد على اسم HDMI؛ نريد التحقق من محتوى الصورة.")
+            .setView(image)
+            .setPositiveButton("نعم، تظهر لعبة PS5") { _, _ ->
+                HdmiCheckState.set(this, "ps5_image", HdmiCheckState.PASS,
+                    "أكد المستخدم من المعاينة داخل التطبيق أن الصورة تعرض لعبة PS5.")
+                val key = if (source == "shizuku") "shizuku_capture" else "projection"
+                HdmiCheckState.set(this, key, HdmiCheckState.PASS,
+                    "تم التقاط الصورة وعرضها داخل TarjimPlay، وأكد المستخدم أنها صورة لعبة PS5.")
+                AppLog.i(TAG, "User confirmed $source preview is PS5 game content")
+                showStatus("تم تأكيد صورة لعبة PS5. الترجمة ما زالت متوقفة حتى تشغيلها يدوياً.")
+            }
+            .setNegativeButton("لا، ليست صورة اللعبة") { _, _ ->
+                HdmiCheckState.set(this, "ps5_image", HdmiCheckState.FAIL,
+                    "أكد المستخدم أن معاينة $source لا تعرض لعبة PS5 (واجهة التلفاز أو التطبيق أو صورة سوداء).")
+                AppLog.i(TAG, "User confirmed $source preview is not PS5 game content")
+                showStatus("الصورة لا تحتوي على لعبة PS5؛ لن نشغّل OCR أو الترجمة على هذه الصورة.")
+            }
+            .setNeutralButton("اتركها غير محسومة", null)
+            .create()
+        dialog.setOnDismissListener { if (!bitmap.isRecycled) bitmap.recycle() }
+        dialog.show()
+        dialog.window?.setLayout(maxW, maxH)
+        AppLog.i(TAG, "$source capture preview shown in app: uri=$uri dimensions=${bitmap.width}x${bitmap.height}")
     }
 
     private fun startProcessing() {
@@ -659,18 +744,24 @@ class HdmiActivity : Activity() {
             return
         }
         val label = input.loadLabel(this).toString()
+        // On this TCL, the friendly label "PlayStation 5" is the same physical socket as HDMI 1.
+        settings.hdmiPort = if (label.contains("PlayStation", true) || label.contains("PS5", true)) {
+            1
+        } else {
+            Regex("(?i)HDMI[\\s_-]*(\\d+)").find(label)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: settings.hdmiPort
+        }
         val state = manager.getInputState(input.id)
-        AppLog.i(TAG, "tune selected input label=$label id=${input.id} state=$state")
+        AppLog.i(TAG, "tune selected input label=$label id=${input.id} state=$state physicalPort=HDMI ${settings.hdmiPort}")
         if (state != TvInputManager.INPUT_STATE_CONNECTED) {
             HdmiCheckState.set(this, "hdmi1", HdmiCheckState.WARN,
-                "تم تحديد $label (${input.id}) لكن حالة النظام ليست CONNECTED (state=$state). لا يمكن الجزم بحالة المنفذ من هذا الرقم وحده.")
-            showStatus("تم تحديد $label لكن حالة الاتصال غير مؤكدة (state=$state)")
+                "اسم المدخل المختار $label، والكيبل الفعلي HDMI ${settings.hdmiPort}. حالة Android TV الحالية state=$state غير مؤكدة؛ هذا لا يعني وجود منفذ ثانٍ.")
+            showStatus("المدخل نفسه: كيبل HDMI ${settings.hdmiPort} — اسم العرض: $label. حالة النظام غير مؤكدة.")
             // Still attempt tune: some TV vendors report stale/ambiguous input state values.
         } else {
-            HdmiCheckState.set(this, "hdmi1", HdmiCheckState.PASS, "تم تحديد المدخل بالاسم: $label؛ وحالة النظام CONNECTED.")
+            HdmiCheckState.set(this, "hdmi1", HdmiCheckState.PASS,
+                "تم تحديد $label؛ وهو الاسم الذي تعرضه TCL للمدخل الموصول بكيبل HDMI ${settings.hdmiPort}.")
         }
-        settings.hdmiPort = Regex("(?i)HDMI[\\s_-]*(\\d+)").find(label)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: settings.hdmiPort
-        showStatus("جارٍ فتح $label…")
+        showStatus("جارٍ فتح المدخل نفسه: كيبل HDMI ${settings.hdmiPort} (اسم الشاشة: $label)…")
         try {
             tvView.tune(input.id, TvContract.buildChannelUriForPassthroughInput(input.id))
             HdmiCheckState.set(this, "video", HdmiCheckState.RUNNING,
@@ -720,6 +811,10 @@ class HdmiActivity : Activity() {
     override fun onDestroy() {
         shutdown()
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        if (projectionReceiverRegistered) {
+            try { unregisterReceiver(projectionResultReceiver) } catch (_: Throwable) {}
+            projectionReceiverRegistered = false
+        }
         val args = shizukuArgs
         if (shizukuBound && args != null) {
             try { Shizuku.unbindUserService(args, shizukuConnection, true) }
