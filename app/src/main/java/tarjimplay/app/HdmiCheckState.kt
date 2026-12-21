@@ -17,9 +17,11 @@ object HdmiCheckState {
         set(context, "tv_service", RUNNING, "جارٍ فحص خدمة TV Input")
         set(context, "hdmi1", RUNNING, "جارٍ البحث عن HDMI 1")
         set(context, "video", UNKNOWN, "لم يصل تأكيد إشارة الفيديو بعد")
+        set(context, "pixelcopy", UNKNOWN, "لم يصل اختبار PixelCopy بعد")
         set(context, "shizuku", UNKNOWN, "لم يُختبر اتصال Shizuku بعد")
         set(context, "shizuku_capture", UNKNOWN, "لم يُختبر التقاط Shizuku بعد")
         set(context, "projection", UNKNOWN, "لم يُختبر التقاط MediaProjection بعد")
+        set(context, "unified_test", UNKNOWN, "لم يُنفّذ الاختبار الموحّد للصورة وShizuku بعد")
         set(context, "ps5_image", UNKNOWN, "لم يتم التأكد بصرياً من ظهور صورة PS5")
         set(context, "pipeline", UNKNOWN, "لم يبدأ مسار OCR والترجمة بعد")
     }
@@ -54,11 +56,15 @@ object HdmiCheckState {
         "",
         line(context, "video", "وصول إشارة الفيديو إلى TvView"),
         "",
+        line(context, "pixelcopy", "مسار التقاط إطار HDMI عبر PixelCopy"),
+        "",
+        line(context, "projection", "مسار التقاط الشاشة عبر MediaProjection"),
+        "",
+        line(context, "unified_test", "الاختبار الموحّد: الصورة ثم Shizuku"),
+        "",
+        line(context, "shizuku_capture", "مسار التقاط الشاشة عبر Shizuku / ADB"),
+        "",
         line(context, "shizuku", "اتصال Shizuku وصلاحيته"),
-        "",
-        line(context, "shizuku_capture", "التقاط صورة Android عبر Shizuku"),
-        "",
-        line(context, "projection", "التقاط إطار عبر MediaProjection"),
         "",
         line(context, "ps5_image", "التأكد من أن الصورة هي صورة PS5 فعلاً"),
         "",

@@ -2,6 +2,9 @@ package tarjimplay.app.ui
 
 import android.app.Activity
 import android.content.Intent
+import android.content.ContentValues
+import android.os.Environment
+import android.provider.MediaStore
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -99,12 +102,18 @@ class DiagnosticsActivity : Activity() {
         if (::body.isInitialized) render()
     }
 
+    /**
+     * Export directly to the public Downloads collection. This avoids launching
+     * ACTION_CREATE_DOCUMENT, which is unsupported on some Android TV builds
+     * and produces the misleading "no app can perform this action" message.
+     * It does not start, stop, or communicate with Shizuku.
+     */
     private fun beginExport() {
         val version = try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"
         } catch (_: Exception) { "unknown" }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val header = buildString {
+        val report = buildString {
             appendLine("TarjimPlay diagnostic report")
             appendLine("Exported: ${Date()}")
             appendLine("App version: $version")
@@ -112,40 +121,41 @@ class DiagnosticsActivity : Activity() {
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("ABI: ${Build.SUPPORTED_ABIS.joinToString(", ")}")
             appendLine("========================================")
+            appendLine("Capture test results:")
+            appendLine(HdmiCheckState.summary(this@DiagnosticsActivity))
+            appendLine("========================================")
+            appendLine("Full application log:")
+            append(AppLog.snapshot())
         }
-        pendingExportText = header + AppLog.snapshot()
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TITLE, "TarjimPlay_Errors_$stamp.txt")
-        }
-        try {
-            startActivityForResult(intent, exportRequestCode)
-        } catch (e: Exception) {
-            AppLog.e("Diagnostics", "Could not open document picker", e)
-            pendingExportText = null
-            body.text = body.text.toString() + "\n\nExport failed: ${e.message}"
-        }
-    }
 
-    @Deprecated("Deprecated by Android, retained for compatibility with Android TV file pickers")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != exportRequestCode) return
-        val text = pendingExportText
-        pendingExportText = null
-        if (resultCode != RESULT_OK || data?.data == null || text == null) {
-            body.text = body.text.toString() + "\n\nExport cancelled."
-            return
-        }
+        var uri: android.net.Uri? = null
         try {
-            contentResolver.openOutputStream(data.data!!, "wt")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(text) }
-                ?: throw IllegalStateException("Could not open selected file")
-            body.text = body.text.toString() + "\n\n${getString(R.string.log_export_success)}"
-            AppLog.i("Diagnostics", "Diagnostic log exported")
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "TarjimPlay_Errors_$stamp.txt")
+                put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                if (Build.VERSION.SDK_INT >= 29) {
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/TarjimPlay")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+            }
+            uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("تعذر إنشاء ملف داخل مجلد التنزيلات")
+            contentResolver.openOutputStream(uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use {
+                it.write(report)
+            } ?: throw IllegalStateException("تعذر فتح ملف سجل الأخطاء للكتابة")
+
+            if (Build.VERSION.SDK_INT >= 29) {
+                val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                contentResolver.update(uri, done, null, null)
+            }
+            AppLog.i("Diagnostics", "Diagnostic log exported to Downloads/TarjimPlay")
+            body.text = body.text.toString() +
+                "\n\nتم حفظ سجل الأخطاء بنجاح في: Downloads/TarjimPlay\nاسم الملف: TarjimPlay_Errors_$stamp.txt"
         } catch (e: Exception) {
-            AppLog.e("Diagnostics", "Could not write exported log", e)
-            body.text = body.text.toString() + "\n\nExport failed: ${e.javaClass.simpleName}: ${e.message}"
+            uri?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) {} }
+            AppLog.e("Diagnostics", "Could not export diagnostic log to Downloads", e)
+            body.text = body.text.toString() +
+                "\n\nفشل حفظ سجل الأخطاء: ${e.javaClass.simpleName}: ${e.message ?: "سبب غير معروف"}"
         }
     }
 

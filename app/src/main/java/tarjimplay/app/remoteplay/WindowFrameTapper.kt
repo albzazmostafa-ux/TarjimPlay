@@ -19,6 +19,7 @@ class WindowFrameTapper(
     private val intervalMs: Long = 700L,
     private val outputWidth: Int = 1280,
     private val onFrame: (Bitmap) -> Unit,
+    private val onCaptureStatus: (String, String) -> Unit = { _, _ -> },
 ) {
     private val thread = HandlerThread("HdmiFrameTapper").also { it.start() }
     private val handler = Handler(thread.looper)
@@ -58,6 +59,9 @@ class WindowFrameTapper(
                         val stats = sampleLuma(bitmap)
                         if (stats.second < 12 && stats.first < 3.0) {
                             blackFrames++
+                            if (blackFrames == 1L) {
+                                onCaptureStatus("FAIL", "نجح PixelCopy في تنفيذ الطلب، لكن الإطار أسود تقريباً؛ غالباً طبقة HDMI غير متاحة للالتقاط.")
+                            }
                             if (blackFrames <= 5 || blackFrames % 20L == 0L) {
                                 AppLog.e(TAG, "PixelCopy succeeded but frame is effectively black: " +
                                     "meanLuma=${"%.1f".format(stats.first)} maxLuma=${stats.second} " +
@@ -65,6 +69,9 @@ class WindowFrameTapper(
                             }
                             bitmap.recycle()
                         } else {
+                            if (captured == 1L) {
+                                onCaptureStatus("PASS", "وصل إطار غير أسود عبر PixelCopy. افتح الصورة/تحقق من النص؛ هذا لا يثبت وحده أن المحتوى من PS5.")
+                            }
                             if (captured == 1L || captured % 30L == 0L) {
                                 AppLog.i(TAG, "HDMI frame captured: ${bitmap.width}x${bitmap.height}, " +
                                     "meanLuma=${"%.1f".format(stats.first)}, maxLuma=${stats.second}, " +
@@ -78,6 +85,9 @@ class WindowFrameTapper(
                     } else {
                         bitmap.recycle()
                         failures++
+                        if (failures == 1) {
+                            onCaptureStatus("FAIL", "رفض PixelCopy طلب الالتقاط: result=$result")
+                        }
                         if (failures <= 5 || failures % 20 == 0)
                             AppLog.e(TAG, "PixelCopy(window) result=$result failures=$failures")
                     }
@@ -87,6 +97,9 @@ class WindowFrameTapper(
                 inFlight = false
                 bitmap.recycle()
                 failures++
+                if (failures == 1) {
+                    onCaptureStatus("FAIL", "تعذر إرسال طلب PixelCopy: ${error.javaClass.simpleName}: ${error.message}")
+                }
                 if (failures <= 5) AppLog.e(TAG, "PixelCopy(window) request failed", error)
                 schedule()
             }

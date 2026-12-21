@@ -69,6 +69,23 @@ class HdmiActivity : Activity() {
     private val shutDown = AtomicBoolean(false)
     private val projectionRequestCode = 7402
     private val shizukuRequestCode = 7403
+    // Unified diagnostic flow: projection consent/capture first, Shizuku always follows.
+    @Volatile private var unifiedTestPending = false
+    private val unifiedShizukuRunnable = Runnable {
+        if (unifiedTestPending && !isFinishing && !isDestroyed) {
+            AppLog.i(TAG, "Unified test: proceeding to Shizuku regardless of MediaProjection result")
+            showStatus("اكتمل وقت اختبار الصورة — نبدأ اختبار Shizuku الآن")
+            requestShizukuTest()
+        }
+    }
+    private val shizukuBindTimeout = Runnable {
+        if (unifiedTestPending && shizukuRemote == null && shizukuBound) {
+            AppLog.e(TAG, "Unified test: Shizuku user-service connection timed out")
+            shizukuBound = false
+            finishUnifiedShizukuFailure("انتهت مهلة الاتصال بخدمة Shizuku ولم تصل استجابة")
+            showStatus("انتهت مهلة اتصال Shizuku؛ راجع سجل الأخطاء")
+        }
+    }
     private var shizukuRemote: IShizukuShellService? = null
     private var shizukuArgs: Shizuku.UserServiceArgs? = null
     private var shizukuBound = false
@@ -83,6 +100,11 @@ class HdmiActivity : Activity() {
                 } else {
                     HdmiCheckState.set(this@HdmiActivity, "shizuku", HdmiCheckState.FAIL, "رفض المستخدم إذن Shizuku.")
                     showStatus("لم يتم منح إذن Shizuku")
+                    if (unifiedTestPending) {
+                        unifiedTestPending = false
+                        HdmiCheckState.set(this, "unified_test", HdmiCheckState.FAIL,
+                            "تم تشغيل المرحلة الثانية لكن المستخدم لم يمنح إذن Shizuku.")
+                    }
                 }
             }
         }
@@ -92,9 +114,12 @@ class HdmiActivity : Activity() {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val remote = IShizukuShellService.Stub.asInterface(service)
             shizukuRemote = remote
+            mainHandler.removeCallbacks(shizukuBindTimeout)
             if (remote == null) {
+                shizukuBound = false
                 HdmiCheckState.set(this@HdmiActivity, "shizuku", HdmiCheckState.FAIL, "بدأ Shizuku لكنه لم يُرجع واجهة خدمة الالتقاط.")
                 showStatus("تعذر الاتصال بخدمة اختبار Shizuku")
+                finishUnifiedShizukuFailure("Shizuku user service returned a null binder")
             } else {
                 HdmiCheckState.set(this@HdmiActivity, "shizuku", HdmiCheckState.PASS, "تم الاتصال بخدمة TarjimPlay عبر Shizuku.")
                 showStatus("Shizuku متصل — جارٍ التقاط إطار واحد")
@@ -103,9 +128,12 @@ class HdmiActivity : Activity() {
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            mainHandler.removeCallbacks(shizukuBindTimeout)
             shizukuRemote = null
+            shizukuBound = false
             HdmiCheckState.set(this@HdmiActivity, "shizuku", HdmiCheckState.FAIL, "انقطع اتصال خدمة Shizuku أثناء الاختبار.")
             showStatus("انقطع اتصال خدمة Shizuku")
+            finishUnifiedShizukuFailure("Shizuku user service disconnected")
         }
     }
 
@@ -156,15 +184,10 @@ class HdmiActivity : Activity() {
             text = "رجوع"; isFocusable = true; setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(dp(150), dp(50)).apply { marginEnd = dp(10) })
         controls.addView(Button(this).apply {
-            text = "اختبار MediaProjection"
+            text = "اختبار الصورة + Shizuku معاً"
             isFocusable = true
-            setOnClickListener { requestMediaProjectionTest() }
-        }, LinearLayout.LayoutParams(dp(230), dp(50)))
-        controls.addView(Button(this).apply {
-            text = "اختبار Shizuku"
-            isFocusable = true
-            setOnClickListener { requestShizukuTest() }
-        }, LinearLayout.LayoutParams(dp(210), dp(50)).apply { marginStart = dp(10) })
+            setOnClickListener { startUnifiedCaptureTest() }
+        }, LinearLayout.LayoutParams(dp(340), dp(50)))
         val reportButton = Button(this).apply {
             text = "عرض تقرير الفحص خطوة بخطوة"
             isFocusable = true
@@ -221,15 +244,18 @@ class HdmiActivity : Activity() {
 
 
     private fun requestShizukuTest() {
+        mainHandler.removeCallbacks(unifiedShizukuRunnable)
         try {
             if (Shizuku.isPreV11()) {
                 HdmiCheckState.set(this, "shizuku", HdmiCheckState.FAIL, "نسخة Shizuku أقدم من API v11؛ حدّث تطبيق Shizuku.")
                 showStatus("إصدار Shizuku قديم؛ يلزم API v11 أو أحدث")
+                finishUnifiedShizukuFailure("نسخة Shizuku أقدم من API v11")
                 return
             }
             if (!Shizuku.pingBinder()) {
                 HdmiCheckState.set(this, "shizuku", HdmiCheckState.FAIL, "لم يستجب Shizuku؛ شغّل الخدمة من تطبيق Shizuku ثم أعد الاختبار.")
                 showStatus("Shizuku غير متصل حالياً. افتح Shizuku وتأكد أن الخدمة تعمل.")
+                finishUnifiedShizukuFailure("Shizuku binder is not running")
                 return
             }
             if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
@@ -244,7 +270,20 @@ class HdmiActivity : Activity() {
             HdmiCheckState.set(this, "shizuku", HdmiCheckState.FAIL, "حدث خطأ أثناء فحص Shizuku: ${e.javaClass.simpleName}: ${e.message}")
             AppLog.e(TAG, "Shizuku availability/permission check failed", e)
             showStatus("تعذر التواصل مع Shizuku: ${e.message ?: e.javaClass.simpleName}")
+            if (unifiedTestPending) {
+                unifiedTestPending = false
+                HdmiCheckState.set(this, "unified_test", HdmiCheckState.FAIL,
+                    "وصل الاختبار إلى Shizuku لكن فشل فحص الاتصال/الصلاحية.")
+            }
         }
+    }
+
+    private fun finishUnifiedShizukuFailure(reason: String) {
+        if (!unifiedTestPending) return
+        unifiedTestPending = false
+        HdmiCheckState.set(this, "unified_test", HdmiCheckState.FAIL,
+            "تم الوصول إلى اختبار Shizuku لكن لم يكتمل: $reason")
+        AppLog.e(TAG, "Unified test Shizuku stage failed: $reason")
     }
 
     private fun bindShizukuAndCapture() {
@@ -255,6 +294,7 @@ class HdmiActivity : Activity() {
             }
             if (shizukuBound) {
                 showStatus("جارٍ الاتصال بخدمة Shizuku…")
+                if (unifiedTestPending) mainHandler.postDelayed(shizukuBindTimeout, 15000L)
                 return
             }
             val args = Shizuku.UserServiceArgs(
@@ -267,11 +307,14 @@ class HdmiActivity : Activity() {
             shizukuBound = true
             Shizuku.bindUserService(args, shizukuConnection)
             showStatus("جارٍ تشغيل خدمة الالتقاط عبر Shizuku…")
+            if (unifiedTestPending) mainHandler.postDelayed(shizukuBindTimeout, 15000L)
         } catch (e: Throwable) {
+            mainHandler.removeCallbacks(shizukuBindTimeout)
             shizukuBound = false
             HdmiCheckState.set(this, "shizuku", HdmiCheckState.FAIL, "فشل تشغيل خدمة Shizuku: ${e.javaClass.simpleName}: ${e.message}")
             AppLog.e(TAG, "Shizuku UserService bind failed", e)
             showStatus("فشل تشغيل خدمة Shizuku: ${e.message ?: e.javaClass.simpleName}")
+            finishUnifiedShizukuFailure("Shizuku bind failed: ${e.javaClass.simpleName}")
         }
     }
 
@@ -297,10 +340,21 @@ class HdmiActivity : Activity() {
                         AppLog.i(TAG, "Shizuku screenshot indexed: path=$scannedPath uri=$uri")
                     }
                     showShizukuCaptureReport(result, path)
+                    if (unifiedTestPending) {
+                        unifiedTestPending = false
+                        HdmiCheckState.set(this, "unified_test", HdmiCheckState.WARN,
+                            "نُفّذ الاختباران. هذه الحالة تعني اكتمال التسلسل فقط؛ راجع نجاح/فشل projection و shizuku_capture كلٌّ على حدة.")
+                        AppLog.i(TAG, "Unified test completed: both capture checks executed")
+                    }
                 } else {
                     HdmiCheckState.set(this, "shizuku_capture", HdmiCheckState.FAIL, "فشل فحص التقاط صورة Android. راجع تفاصيل الخطأ في السجل.")
                     AppLog.e(TAG, "Shizuku capture FAILED: $result")
-                    showStatus("فشل الاختبار فعلياً — راجع تفاصيل التقرير")
+                    showStatus("فشل اختبار Shizuku — اكتمل الاختبار الموحّد مع تسجيل الفشل")
+                    if (unifiedTestPending) {
+                        unifiedTestPending = false
+                        HdmiCheckState.set(this, "unified_test", HdmiCheckState.FAIL,
+                            "تم تنفيذ الاختبارين؛ فشل مسار Shizuku. راجع تفاصيله في السجل.")
+                    }
                     AlertDialog.Builder(this)
                         .setTitle("نتيجة اختبار Shizuku: فشل")
                         .setMessage(formatShizukuFailure(result))
@@ -358,6 +412,30 @@ class HdmiActivity : Activity() {
         return "فشل الاختبار عند المرحلة: $stage\n\nالتفاصيل التقنية:\n$details\n\nلم يتم تسجيل نجاح الالتقاط. صدّر سجل الأخطاء لإرساله للتحليل."
     }
 
+    /** Runs both diagnostics in sequence. Shizuku is never conditional on projection success. */
+    private fun startUnifiedCaptureTest() {
+        if (unifiedTestPending) {
+            showStatus("الاختبار الموحّد يعمل بالفعل؛ انتظر حتى يبدأ اختبار Shizuku")
+            return
+        }
+        unifiedTestPending = true
+        mainHandler.removeCallbacks(unifiedShizukuRunnable)
+        HdmiCheckState.set(this, "unified_test", HdmiCheckState.RUNNING,
+            "بدأ الاختبار الموحّد: MediaProjection أولاً ثم Shizuku سواء نجح الأول أم فشل.")
+        AppLog.i(TAG, "Unified test started: MediaProjection then Shizuku")
+        showStatus("المرحلة 1/2: وافق على نافذة التقاط الصورة؛ سيبدأ Shizuku بعدها تلقائياً")
+        requestMediaProjectionTest()
+    }
+
+    private fun continueUnifiedTestToShizuku(reason: String) {
+        if (!unifiedTestPending) return
+        AppLog.i(TAG, "Unified test advancing to Shizuku: $reason")
+        // ProjectionCaptureService has an 8-second frame timeout. Wait slightly longer
+        // so its success/failure is recorded before the independent Shizuku test starts.
+        mainHandler.removeCallbacks(unifiedShizukuRunnable)
+        mainHandler.postDelayed(unifiedShizukuRunnable, 9000L)
+    }
+
     private fun requestMediaProjectionTest() {
         try {
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -367,7 +445,10 @@ class HdmiActivity : Activity() {
             startActivityForResult(manager.createScreenCaptureIntent(), projectionRequestCode)
         } catch (e: Throwable) {
             AppLog.e(TAG, "Could not request MediaProjection consent", e)
-            showStatus("تعذر بدء اختبار التقاط الشاشة")
+            HdmiCheckState.set(this, "projection", HdmiCheckState.FAIL,
+                "تعذر طلب إذن MediaProjection: ${e.javaClass.simpleName}: ${e.message}")
+            showStatus("تعذر بدء اختبار الصورة — سننتقل إلى Shizuku")
+            continueUnifiedTestToShizuku("MediaProjection consent request failed")
         }
     }
 
@@ -378,7 +459,8 @@ class HdmiActivity : Activity() {
         if (resultCode != RESULT_OK || data == null) {
             HdmiCheckState.set(this, "projection", HdmiCheckState.FAIL, "لم تتم الموافقة على إذن التقاط الشاشة أو تم إلغاؤه.")
             AppLog.i(TAG, "MediaProjection permission denied/cancelled by user")
-            showStatus("تم إلغاء إذن التقاط الشاشة")
+            showStatus("تم إلغاء اختبار الصورة — سننتقل إلى اختبار Shizuku")
+            if (unifiedTestPending) continueUnifiedTestToShizuku("MediaProjection permission denied/cancelled")
             return
         }
         try {
@@ -389,11 +471,13 @@ class HdmiActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
             else startService(serviceIntent)
             HdmiCheckState.set(this, "projection", HdmiCheckState.RUNNING, "بدأ الاختبار؛ انتظر حتى يحفظ إطاراً واحداً أو يسجل سبب الفشل.")
-            showStatus("بدأ اختبار MediaProjection — انتظر النتيجة في التشخيص")
+            showStatus(if (unifiedTestPending) "المرحلة 1/2: اختبار الصورة جارٍ؛ سيبدأ Shizuku تلقائياً بعدها" else "بدأ اختبار MediaProjection — انتظر النتيجة في التشخيص")
+            if (unifiedTestPending) continueUnifiedTestToShizuku("MediaProjection capture started; proceed after its timeout window")
         } catch (e: Throwable) {
             HdmiCheckState.set(this, "projection", HdmiCheckState.FAIL, "تعذر تشغيل خدمة MediaProjection: ${e.javaClass.simpleName}: ${e.message}")
             AppLog.e(TAG, "Could not start MediaProjection test service", e)
-            showStatus("تعذر تشغيل خدمة اختبار MediaProjection")
+            showStatus("تعذر تشغيل اختبار الصورة — سننتقل إلى Shizuku")
+            if (unifiedTestPending) continueUnifiedTestToShizuku("MediaProjection service failed to start")
         }
     }
 
@@ -439,9 +523,19 @@ class HdmiActivity : Activity() {
         )
         pipeline = pipe
         HdmiCheckState.set(this, "pipeline", HdmiCheckState.WARN, "بدأ مسار OCR والترجمة، لكن نجاحه الفعلي يتطلب أن يحتوي الإطار الملتقط على نص اللعبة.")
-        tapper = WindowFrameTapper(window, 700L, 1280) { bitmap ->
-            pipe.processFrame(bitmap, SystemClock.elapsedRealtime())
-        }.also { it.start() }
+        tapper = WindowFrameTapper(
+            window = window,
+            intervalMs = 700L,
+            outputWidth = 1280,
+            onFrame = { bitmap ->
+                pipe.processFrame(bitmap, SystemClock.elapsedRealtime())
+            },
+            onCaptureStatus = { result, detail ->
+                val state = if (result == "PASS") HdmiCheckState.PASS else HdmiCheckState.FAIL
+                HdmiCheckState.set(this@HdmiActivity, "pixelcopy", state, detail)
+                AppLog.i(TAG, "PixelCopy capture path status=$result detail=$detail")
+            }
+        ).also { it.start() }
         AppLog.i(TAG, "HDMI OCR/translation pipeline started")
     }
 
@@ -534,6 +628,8 @@ class HdmiActivity : Activity() {
     private fun shutdown() {
         if (!shutDown.compareAndSet(false, true)) return
         mainHandler.removeCallbacksAndMessages(null)
+        unifiedTestPending = false
+        mainHandler.removeCallbacks(shizukuBindTimeout)
         val t = tapper.also { tapper = null }
         val p = pipeline.also { pipeline = null }
         val n = narrator.also { narrator = null }

@@ -66,6 +66,7 @@ class ProjectionCaptureService : Service() {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, data)
             if (projection == null) {
+                HdmiCheckState.set(this, "projection", HdmiCheckState.FAIL, "أعاد النظام MediaProjection بقيمة null رغم الموافقة.")
                 AppLog.e(TAG, "MediaProjection test: getMediaProjection returned null")
                 stopSelf()
                 return START_NOT_STICKY

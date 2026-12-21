@@ -25,6 +25,14 @@ PS5 ── Remote Play (Chiaki) ── فك ترميز الفيديو ── إ�
 
 التفاصيل في `docs/ARCHITECTURE.md`.
 
+## مسارات الالتقاط الثلاثة — 1.9.7
+
+1. HDMI / TvView + PixelCopy: يفتح مدخل HDMI 1 ويحاول أخذ إطارات متتابعة من نافذة التطبيق وإرسال الإطارات غير السوداء إلى OCR.
+2. MediaProjection: اختبار مستقل بإذن Android ويحفظ إطاراً واحداً.
+3. Shizuku / ADB: اختبار مستقل يطلب إذن Shizuku ويشغّل `screencap -p` مرة واحدة.
+
+تظهر لكل مسار حالة مستقلة في شاشة التشخيص. لا يعني نجاح TvView أن PixelCopy يرى فيديو HDMI، ولا يعني إنشاء PNG أن محتواه صورة PS5. راجع `docs/DIAGNOSTICS_GUIDE_AR.md`.
+
 ## اختبار Shizuku
 
 أضيف اختبار تشخيص مستقل يطلب إذن Shizuku من داخل TarjimPlay، ثم يشغّل UserService بصلاحية shell
@@ -66,3 +74,9 @@ Every build includes the Diagnostics screen action **Download error log**, which
 
 ## Honest Shizuku result reporting (1.9.4)
 The HDMI test distinguishes successful Android screenshot creation from actual PS5-over-HDMI visibility. It validates the screencap exit code, PNG signature, dimensions, and bitmap decoding; brightness is only a heuristic. The app explicitly marks HDMI/PS5 source as unverified until the saved image is visually checked.
+
+
+## 1.9.7 — Three-path diagnostic hardening
+- Added a dedicated PixelCopy diagnostic state, reporting first non-black frame or first capture failure.
+- Kept MediaProjection and Shizuku/ADB as separate one-frame diagnostics.
+- Preserved the user visual confirmation step for PS5 content and the permanent TXT log export.
