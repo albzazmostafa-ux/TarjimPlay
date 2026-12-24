@@ -57,69 +57,70 @@
     </LinearLayout>
 
     <Button
-        android:textColor="@color/button_text"
-        android:background="@drawable/bg_button_focus"
         android:id="@+id/btnConnect"
         android:layout_width="320dp"
         android:layout_height="56dp"
         android:layout_marginBottom="14dp"
+        android:backgroundTint="@color/accent"
         android:focusable="true"
         android:text="@string/btn_connect"
+        android:textColor="@color/background"
         android:textSize="20sp" />
 
     <Button
-        android:textColor="@color/button_text"
-        android:background="@drawable/bg_button_focus"
+        android:id="@+id/btnHdmiQuick"
+        android:layout_width="320dp"
+        android:layout_height="52dp"
+        android:layout_marginBottom="14dp"
+        android:backgroundTint="#1D4ED8"
+        android:focusable="true"
+        android:text="@string/btn_hdmi_quick"
+        android:textColor="#FFFFFF"
+        android:textStyle="bold"
+        android:textSize="18sp" />
+
+    <Button
         android:id="@+id/btnRegister"
         android:layout_width="320dp"
         android:layout_height="52dp"
         android:layout_marginBottom="14dp"
+        android:backgroundTint="@color/surface"
         android:focusable="true"
         android:text="@string/btn_register"
+        android:textColor="@color/text_primary"
         android:textSize="18sp" />
 
     <Button
-        android:textColor="@color/button_text"
-        android:background="@drawable/bg_button_focus"
         android:id="@+id/btnDiscover"
         android:layout_width="320dp"
         android:layout_height="52dp"
         android:layout_marginBottom="14dp"
+        android:backgroundTint="@color/surface"
         android:focusable="true"
         android:text="@string/btn_discover"
+        android:textColor="@color/text_primary"
         android:textSize="18sp" />
 
     <Button
-        android:textColor="@color/button_text"
-        android:background="@drawable/bg_button_focus"
-        android:id="@+id/btnHdmi"
-        android:layout_width="320dp"
-        android:layout_height="52dp"
-        android:layout_marginBottom="14dp"
-        android:focusable="true"
-        android:text="@string/btn_hdmi"
-        android:textSize="18sp" />
-
-    <Button
-        android:textColor="@color/button_text"
-        android:background="@drawable/bg_button_focus"
         android:id="@+id/btnSettings"
         android:layout_width="320dp"
         android:layout_height="52dp"
         android:layout_marginBottom="14dp"
+        android:backgroundTint="@color/surface"
         android:focusable="true"
         android:text="@string/btn_settings"
+        android:textColor="@color/text_primary"
         android:textSize="18sp" />
 
     <Button
-        android:textColor="@color/button_text"
-        android:background="@drawable/bg_button_focus"
         android:id="@+id/btnDiagnostics"
         android:layout_width="320dp"
         android:layout_height="52dp"
         android:layout_marginBottom="28dp"
+        android:backgroundTint="@color/surface"
         android:focusable="true"
         android:text="@string/btn_diagnostics"
+        android:textColor="@color/text_primary"
         android:textSize="18sp" />
 
     <TextView
