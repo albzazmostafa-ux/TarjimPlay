@@ -4,7 +4,6 @@ plugins {
 }
 
 android {
-    buildFeatures { aidl = true }
     namespace = "tarjimplay.app"
     compileSdk = 34
 
@@ -12,8 +11,8 @@ android {
         applicationId = "com.tarjimplay.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 22
-        versionName = "1.9.11-clear-capture-preview"
+        versionCode = 15
+        versionName = "2.0.0"
         ndk { abiFilters += listOf("armeabi-v7a") }
     }
 
@@ -58,10 +57,6 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
-
-    // Shizuku API: use the already-running Shizuku service on the TV.
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
 
     // ML Kit brings its own OCR models and native libraries, so they are not copied into this project.
     implementation("com.google.mlkit:text-recognition:16.0.0")
