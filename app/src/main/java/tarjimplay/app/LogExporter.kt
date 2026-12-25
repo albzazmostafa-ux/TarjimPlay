@@ -1,6 +1,7 @@
 package tarjimplay.app
 
 import android.content.ContentValues
+import android.graphics.Bitmap
 import android.content.Context
 import android.os.Build
 import android.os.Environment
@@ -52,6 +53,39 @@ object LogExporter {
             ?: throw IOException("no external storage available")
         val file = File(dir, name)
         file.writeBytes(bytes)
+        return file.absolutePath
+    }
+
+    /** Saves one captured frame as a PNG in Downloads, so it can be opened and inspected. */
+    fun saveBitmapToDownloads(context: Context, bitmap: Bitmap): String {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val name = "TarjimPlay-frame-$stamp.png"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.MIME_TYPE, "image/png")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("could not create the frame file")
+            try {
+                val out = resolver.openOutputStream(uri)
+                    ?: throw IOException("could not open the frame file for writing")
+                out.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            } catch (e: Throwable) {
+                resolver.delete(uri, null, null)
+                throw e
+            }
+            return "Download/$name"
+        }
+        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: throw IOException("no external storage available")
+        val file = File(dir, name)
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         return file.absolutePath
     }
 }

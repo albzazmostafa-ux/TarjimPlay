@@ -73,6 +73,8 @@ class GameActivity : Activity() {
     @Volatile private var hdmiTapper: HdmiFrameTapper? = null
 
     @Volatile private var shutDown = false
+    @Volatile private var hdmiMode = false
+    @Volatile private var hdmiPaused = false
     // Guards against surfaceCreated() firing twice for one Activity instance (can happen on
     // some TVs after certain system dialogs), which would otherwise start a second FrameTapper
     // and ChiakiSession while the first pair kept running unreferenced and unstoppable.
@@ -153,6 +155,7 @@ class GameActivity : Activity() {
      * blocked, not a replacement for it.
      */
     private fun startHdmiMode(settings: AppSettings) {
+        hdmiMode = true
         surface.visibility = View.GONE
         tvStatus.setText(R.string.status_hdmi_connecting)
 
@@ -203,7 +206,10 @@ class GameActivity : Activity() {
             sourceView = source.view,
             window = window,
             intervalMs = 500L,
-            onFrame = { bitmap -> pipe.processFrame(bitmap, SystemClock.elapsedRealtime()) },
+            onFrame = { bitmap ->
+                sampleFrame(bitmap)
+                pipe.processFrame(bitmap, SystemClock.elapsedRealtime())
+            },
             onFailure = { code -> AppLog.e(TAG, "HDMI frame copy failed, code=$code") },
         )
         hdmiTapper = t
@@ -227,6 +233,43 @@ class GameActivity : Activity() {
             }
         }
         attemptTune()
+    }
+
+
+    private var framesSeen = 0
+    private var sampleSaved = false
+
+    /** Diagnostics only: logs brightness of the first frames and saves one as a PNG in Downloads. */
+    private fun sampleFrame(bitmap: android.graphics.Bitmap) {
+        framesSeen++
+        if (framesSeen <= 5) {
+            var sum = 0L
+            var nonBlack = 0
+            var n = 0
+            val stepX = maxOf(1, bitmap.width / 32)
+            val stepY = maxOf(1, bitmap.height / 18)
+            for (gy in 0 until 18) {
+                for (gx in 0 until 32) {
+                    val px = bitmap.getPixel(minOf(gx * stepX, bitmap.width - 1), minOf(gy * stepY, bitmap.height - 1))
+                    val r = (px shr 16) and 0xFF
+                    val g = (px shr 8) and 0xFF
+                    val b = px and 0xFF
+                    val luma = (r * 299 + g * 587 + b * 114) / 1000
+                    sum += luma
+                    n++
+                    if (luma > 16) nonBlack++
+                }
+            }
+            AppLog.i(TAG, "frame #$framesSeen: avg brightness=${sum / n}, non-black samples=$nonBlack/$n")
+        }
+        if (!sampleSaved) {
+            sampleSaved = true
+            try {
+                AppLog.i(TAG, "sample frame saved: " + LogExporter.saveBitmapToDownloads(this, bitmap))
+            } catch (e: Throwable) {
+                AppLog.e(TAG, "sample frame save failed", e)
+            }
+        }
     }
 
     /** Shared by both modes: OCR → translation → subtitle (and optional narration) wiring. */
@@ -422,10 +465,29 @@ class GameActivity : Activity() {
     }
 
     override fun onStop() {
+        if (hdmiMode && !isFinishing) {
+            // HDMI mode: tuning the TV's own input can make this screen briefly stop being
+            // visible. Pause the picture and keep the session alive instead of shutting it down,
+            // so it is not torn down and rebuilt each time the TV switches input.
+            AppLog.i(TAG, "onStop in HDMI mode — pausing, keeping session")
+            hdmiPaused = true
+            hdmiSource?.pause()
+            super.onStop()
+            return
+        }
         AppLog.i(TAG, "onStop (finishing=$isFinishing)")
         shutdown("onStop")
         if (!isFinishing) finish()
         super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (hdmiMode && hdmiPaused) {
+            hdmiPaused = false
+            AppLog.i(TAG, "resumed in HDMI mode")
+            hdmiSource?.resume()
+        }
     }
 
     override fun onDestroy() {
