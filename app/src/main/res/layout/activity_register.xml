@@ -118,25 +118,25 @@
             android:orientation="vertical" />
 
         <Button
+        android:textColor="@color/button_text"
+        android:background="@drawable/bg_button_focus"
             android:id="@+id/btnDoRegister"
             android:layout_width="280dp"
             android:layout_height="54dp"
             android:layout_marginBottom="12dp"
-            android:backgroundTint="@color/accent"
             android:focusable="true"
             android:text="@string/btn_register"
-            android:textColor="@color/background"
             android:textSize="18sp" />
 
         <Button
+        android:textColor="@color/button_text"
+        android:background="@drawable/bg_button_focus"
             android:id="@+id/btnRegBack"
             android:layout_width="280dp"
             android:layout_height="48dp"
             android:layout_marginBottom="16dp"
-            android:backgroundTint="@color/surface"
             android:focusable="true"
             android:text="@string/btn_back"
-            android:textColor="@color/text_primary"
             android:textSize="16sp" />
 
         <TextView

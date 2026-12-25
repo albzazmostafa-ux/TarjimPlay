@@ -93,11 +93,8 @@ class ChiakiSession(
                 height = 720,
                 maxFPS = 30,
                 bitrate = 10000,
-                // H264 is the most broadly supported codec for the actual video stream.
-                // Note: this has no bearing on the separate pairing/registration handshake
-                // (Regist/RegistInfo) — that step never touches ConnectVideoProfile at all, so
-                // a "please update your system software" prompt seen during Link Device/pairing
-                // is not something this codec choice could affect either way.
+                // H264 is supported by all PS5 firmware versions; H265 may cause the
+                // "system software update required" prompt on some versions.
                 codec = Codec.CODEC_H264,
             )
             val info = ConnectInfo(
