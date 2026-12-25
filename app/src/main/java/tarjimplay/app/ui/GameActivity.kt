@@ -21,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.metallic.chiaki.lib.ControllerState
 import tarjimplay.app.AppLog
+import tarjimplay.app.LogExporter
 import tarjimplay.app.R
 import tarjimplay.app.ocr.MlKitOcrEngine
 import tarjimplay.app.pipeline.Pipeline
