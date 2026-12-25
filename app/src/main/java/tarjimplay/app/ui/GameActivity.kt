@@ -260,14 +260,17 @@ class GameActivity : Activity() {
         }
         val mpm = getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE)
             as android.media.projection.MediaProjectionManager
-        val projection = mpm.getMediaProjection(resultCode, data)
-        val dm = resources.displayMetrics
-        val source = tarjimplay.app.remoteplay.MediaProjectionFrameSource(
-            projection, dm.widthPixels, dm.heightPixels, dm.densityDpi, 500L,
-        ) { bitmap -> pipe.processFrame(bitmap, SystemClock.elapsedRealtime()) }
-        projectionSource = source
-        source.start()
-        AppLog.i(TAG, "screen capture approved and started")
+        tarjimplay.app.remoteplay.ProjectionService.onReady = {
+            val projection = mpm.getMediaProjection(resultCode, data)
+            val dm = resources.displayMetrics
+            val source = tarjimplay.app.remoteplay.MediaProjectionFrameSource(
+                projection, dm.widthPixels, dm.heightPixels, dm.densityDpi, 500L,
+            ) { bitmap -> pipe.processFrame(bitmap, SystemClock.elapsedRealtime()) }
+            projectionSource = source
+            source.start()
+            AppLog.i(TAG, "screen capture approved and started")
+        }
+        tarjimplay.app.remoteplay.ProjectionService.start(this)
     }
 
 
@@ -488,6 +491,7 @@ class GameActivity : Activity() {
             try { p?.close() } catch (e: Throwable) { AppLog.e(TAG, "pipeline.close() threw", e) }
             try { n?.close() } catch (e: Throwable) { AppLog.e(TAG, "narrator.close() threw", e) }
             try { ps?.stop() } catch (e: Throwable) { AppLog.e(TAG, "projection.stop() threw", e) }
+            try { tarjimplay.app.remoteplay.ProjectionService.stop(applicationContext) } catch (e: Throwable) { AppLog.e(TAG, "service stop threw", e) }
         }, "GameShutdown").also { it.isDaemon = true }.start()
     }
 
