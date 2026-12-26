@@ -59,8 +59,16 @@ object AppLog {
     @Synchronized
     fun recent(count: Int): List<String> = lines.toList().takeLast(count)
 
+    /** Full persisted diagnostic log for user-initiated export. */
     @Synchronized
-    fun allLines(): List<String> = lines.toList()
+    fun snapshot(): String {
+        return try {
+            val saved = file?.takeIf { it.exists() }?.readText().orEmpty()
+            if (saved.isNotBlank()) saved else lines.joinToString("\n")
+        } catch (e: Exception) {
+            lines.joinToString("\n") + "\n[export-read-error] ${e.javaClass.simpleName}: ${e.message}"
+        }
+    }
 
     @Synchronized
     fun clear() {
