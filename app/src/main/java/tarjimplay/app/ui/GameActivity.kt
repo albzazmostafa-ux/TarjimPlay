@@ -92,6 +92,13 @@ class GameActivity : Activity() {
         tvSubtitle = findViewById(R.id.tvSubtitle)
         tvStatus = findViewById(R.id.tvOcrStatus)
         findViewById<Button>(R.id.btnStop).setOnClickListener { finish() }
+        // Keep the stop button from taking focus on open: otherwise pressing OK on the remote
+        // (for example to approve screen capture) lands on "stop" and closes this screen.
+        findViewById<android.view.View>(android.R.id.content).apply {
+            isFocusable = true
+            isFocusableInTouchMode = false
+            requestFocus()
+        }
 
         val settings = AppSettings(this)
         applySubtitleStyle(settings)
