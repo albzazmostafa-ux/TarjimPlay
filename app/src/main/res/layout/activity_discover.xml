@@ -17,10 +17,9 @@
         android:layout_weight="1" android:divider="#22FFFFFF" android:dividerHeight="1dp"
         android:background="@color/surface"/>
 
-    <Button
-        android:textColor="@color/button_text"
-        android:background="@drawable/bg_button_focus" android:id="@+id/btnBack" android:layout_width="200dp"
+    <Button android:id="@+id/btnBack" android:layout_width="200dp"
         android:layout_height="52dp" android:text="@string/btn_back"
-        android:textSize="18sp" android:layout_marginTop="20dp"
+        android:textSize="18sp" android:backgroundTint="@color/surface"
+        android:textColor="@color/text_primary" android:layout_marginTop="20dp"
         android:layout_gravity="center_horizontal" android:focusable="true"/>
 </LinearLayout>

@@ -3,13 +3,5 @@
     <style name="Theme.TarjimPlay" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
         <item name="android:windowFullscreen">true</item>
-        <item name="android:colorAccent">#FF00D9FF</item>
-        <item name="android:buttonStyle">@style/TarjimPlayButton</item>
-    </style>
-    <style name="TarjimPlayButton" parent="@android:style/Widget.Material.Button">
-        <item name="android:background">@drawable/bg_button_focus</item>
-        <item name="android:textColor">@color/button_text</item>
-        <item name="android:minHeight">48dp</item>
-        <item name="android:stateListAnimator">@null</item>
     </style>
 </resources>

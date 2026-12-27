@@ -9,6 +9,7 @@ import tarjimplay.core.StableTextGate
 import tarjimplay.core.SubtitleScheduler
 import tarjimplay.core.TranslationMemory
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 private const val TAG = "Pipeline"
 
@@ -33,12 +34,17 @@ class Pipeline(
     private val gate: StableTextGate?,
     private val show: (String) -> Unit,
     private val onRecognized: (List<String>) -> Unit = {},
-    private val onTranslationFailed: (String) -> Unit = {},
 ) {
     private val busy = AtomicBoolean(false)
+    private var translateLogged = 0
     private val closed = AtomicBoolean(false)
     private var framesIn = 0
     private var framesSkipped = 0
+
+    // Bumped each time a translation is requested; a translate() callback only shows its
+    // result if it is still the most recently requested one (see handleLine()). This stops an
+    // older, slower-to-arrive translation from overwriting a newer one already on screen.
+    private val latestSeq = AtomicLong(0)
 
     /**
      * Submits a frame for processing and takes ownership of it (see class doc).
@@ -57,23 +63,45 @@ class Pipeline(
         }
         framesIn++
 
-        val crop = roi(bitmap)
-        ocr.recognize(crop) { lines ->
-            try {
-                if (closed.get()) return@recognize
-                if (lines.isNotEmpty()) onRecognized(lines)
-                for (line in lines) {
-                    val stable = gate == null || gate.offer(line, nowMs)
-                    AppLog.i(TAG, "OCR line candidate chars=${line.length}; stable=$stable")
-                    if (stable) handleLine(line, nowMs)
+        // roi() and recognize() are wrapped from here, not just the OCR callback: if roi()
+        // throws (e.g. on a malformed frame) before the try/finally below even starts, the
+        // bitmap was never recycled and busy never reset to false, permanently stalling every
+        // frame after it — a real, confirmed way one bad frame could silently freeze subtitles
+        // for the rest of the session.
+        val crop: Bitmap
+        try {
+            crop = roi(bitmap)
+        } catch (e: Throwable) {
+            AppLog.e(TAG, "roi() failed — dropping this frame", e)
+            recycle(bitmap)
+            busy.set(false)
+            return
+        }
+
+        try {
+            ocr.recognize(crop) { lines ->
+                try {
+                    if (closed.get()) return@recognize
+                    if (lines.isNotEmpty()) onRecognized(lines)
+                    for (line in lines) {
+                        if (gate == null || gate.offer(line, nowMs)) handleLine(line, nowMs)
+                    }
+                } finally {
+                    // Recycle the crop (if it is a separate allocation) and always the source —
+                    // this call is the last place in the app that holds either reference.
+                    if (crop !== bitmap) recycle(crop)
+                    recycle(bitmap)
+                    busy.set(false)
                 }
-            } finally {
-                // Recycle the crop (if it is a separate allocation) and always the source —
-                // this call is the last place in the app that holds either reference.
-                if (crop !== bitmap) recycle(crop)
-                recycle(bitmap)
-                busy.set(false)
             }
+        } catch (e: Throwable) {
+            // OcrEngine.recognize() is documented to report failure through its callback, not
+            // by throwing — but if it ever did throw synchronously instead, the callback above
+            // would never run, so the same cleanup is repeated here defensively.
+            AppLog.e(TAG, "ocr.recognize() threw synchronously", e)
+            if (crop !== bitmap) recycle(crop)
+            recycle(bitmap)
+            busy.set(false)
         }
     }
 
@@ -101,21 +129,25 @@ class Pipeline(
         if (!scheduler.offer(line, nowMs)) return
         val known = memory.fuzzyLookup(line, 0.85)
         if (known.isPresent) {
-            AppLog.i(TAG, "Translation memory hit for OCR line chars=${line.length}")
+            // An instant memory hit is always newer than anything still in flight — bump the
+            // sequence so a slower, older translate() result arriving later is discarded below.
+            latestSeq.incrementAndGet()
             show(known.get())
             return
         }
-        AppLog.i(TAG, "Submitting OCR line to translator: ${line.take(160)}")
+        val mySeq = latestSeq.incrementAndGet()
         translator.translate(line) { translated ->
-            if (!closed.get()) {
-                if (!translated.isNullOrBlank()) {
-                    memory.put(line, translated)
-                    AppLog.i(TAG, "Translation completed for OCR line chars=${line.length}")
-                    show(translated)
-                } else {
-                    AppLog.e(TAG, "Translation returned null/blank for OCR line: ${line.take(160)}")
-                    onTranslationFailed(line)
-                }
+            if (translateLogged < 40) {
+                translateLogged++
+                AppLog.i(TAG, if (translated == null) "translate returned null for: " + line.take(40) else "translated: " + translated.take(60))
+            }
+            // Only show this result if no newer request has been issued since — the person's
+            // translator (ML Kit) does not guarantee callbacks complete in the order they were
+            // requested, so without this check a slower older translation could overwrite a
+            // faster newer one already on screen.
+            if (translated != null && !closed.get() && mySeq == latestSeq.get()) {
+                memory.put(line, translated)
+                show(translated)
             }
         }
     }
