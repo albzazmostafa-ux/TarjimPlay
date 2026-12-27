@@ -1,0 +1,14 @@
+TarjimPlay HDMI 1 locked build
+- Removed the HDMI port picker from the HDMI screen.
+- The app now selects the first HDMI passthrough input ordered by Android TV input label.
+- The app forces the saved port setting to 1 and refuses any tune request other than port 1.
+- Logs each discovered input label and ID, and logs the selected HDMI 1 input state.
+Important: Android TV vendors may expose hardware input labels/IDs differently. Verify the log label on the TCL TV. This ZIP is source-only; no APK was built or tested on the TV.
+\n\nTarjimPlay Shizuku Prototype 1.0 (2026-12-20)\n- Added Shizuku API/provider 13.1.5 and provider declaration.\n- Added a dedicated Shizuku UserService AIDL bridge for one-shot screencap.\n- Added an HDMI menu action to request Shizuku permission and capture one PNG.\n- Kept the existing MediaProjection test and HDMI/OCR pipeline intact.\n- Version bumped to 1.9.1-shizuku-test / versionCode 15 (same applicationId and debug signing key).\n
+
+Version 1.9.2 — Permanent diagnostic log export
+- Added a “Download error log” action to the Diagnostics screen.
+- Exports a UTF-8 TXT report through Android's document picker; no storage permission is required.
+- Report includes app version, device/Android/ABI details, and the full persisted TarjimPlay application log.
+- This feature is a permanent project requirement and must be retained in every future build/variant.
+- Export is user-initiated; no logs are sent automatically.

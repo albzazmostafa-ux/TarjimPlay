@@ -34,6 +34,11 @@ class AppSettings(context: Context) {
     val isRegistered: Boolean
         get() = registKeyBase64.isNotEmpty() && morningBase64.isNotEmpty()
 
+    /** Last HDMI passthrough input selected in the TV (1-based, sorted by input ID). */
+    var hdmiPort: Int
+        get() = prefs.getInt("hdmi_port", 1).coerceAtLeast(1)
+        set(v) = prefs.edit().putInt("hdmi_port", v.coerceAtLeast(1)).apply()
+
     var subtitleFontSize: Int
         get() = prefs.getInt("sub_font_size", 24)
         set(v) = prefs.edit().putInt("sub_font_size", v).apply()
@@ -82,12 +87,4 @@ class AppSettings(context: Context) {
     var ttsSpeed: Float
         get() = prefs.getFloat("tts_speed", 1.0f)
         set(v) = prefs.edit().putFloat("tts_speed", v).apply()
-    /**
-     * Image source for the game screen. 0 = Remote Play over the network (default).
-     * 1 = USB HDMI capture card (see docs/FIXES_v1.9.md for what this does and does not mean —
-     * it is not a way to read the TV's own built-in HDMI ports, only a separate USB dongle).
-     */
-    var hdmiPort: Int
-        get() = prefs.getInt("hdmi_port", 0)
-        set(v) = prefs.edit().putInt("hdmi_port", v).apply()
 }

@@ -21,17 +21,13 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.metallic.chiaki.lib.ControllerState
 import tarjimplay.app.AppLog
-import tarjimplay.app.LogExporter
 import tarjimplay.app.R
 import tarjimplay.app.ocr.MlKitOcrEngine
 import tarjimplay.app.pipeline.Pipeline
 import tarjimplay.app.remoteplay.ChiakiSession
 import tarjimplay.app.remoteplay.FrameTapper
-import tarjimplay.app.remoteplay.HdmiFrameTapper
-import tarjimplay.app.remoteplay.HdmiInputs
-import tarjimplay.app.remoteplay.HdmiSource
 import tarjimplay.app.settings.AppSettings
-import tarjimplay.app.translate.MlKitTranslator
+import tarjimplay.app.translate.HybridTranslator
 import tarjimplay.app.tts.Narrator
 import tarjimplay.core.ArabicText
 import tarjimplay.core.Roi
@@ -70,12 +66,8 @@ class GameActivity : Activity() {
     @Volatile private var tapper: FrameTapper? = null
     @Volatile private var pipeline: Pipeline? = null
     @Volatile private var narrator: Narrator? = null
-    @Volatile private var hdmiSource: HdmiSource? = null
-    @Volatile private var hdmiTapper: HdmiFrameTapper? = null
 
     @Volatile private var shutDown = false
-    @Volatile private var hdmiMode = false
-    @Volatile private var hdmiPaused = false
     // Guards against surfaceCreated() firing twice for one Activity instance (can happen on
     // some TVs after certain system dialogs), which would otherwise start a second FrameTapper
     // and ChiakiSession while the first pair kept running unreferenced and unstoppable.
@@ -92,27 +84,49 @@ class GameActivity : Activity() {
         findViewById<Button>(R.id.btnStop).setOnClickListener { finish() }
 
         val settings = AppSettings(this)
-        applySubtitleStyle(settings)
-
-        if (settings.hdmiPort > 0) {
-            startHdmiMode(settings)
-            return
-        }
-        startRemotePlayMode(settings)
-    }
-
-    /** The original, unchanged path: PS5 over the network via Chiaki (Remote Play). */
-    private fun startRemotePlayMode(settings: AppSettings) {
         val host = intent.getStringExtra(EXTRA_HOST).orEmpty().ifEmpty { settings.hostIp }
         if (host.isEmpty() || !settings.isRegistered) {
             AppLog.e(TAG, "no host or not registered — finishing early")
             finish()
             return
         }
+        applySubtitleStyle(settings)
 
         val registKey = Base64.decode(settings.registKeyBase64, Base64.DEFAULT)
         val morning   = Base64.decode(settings.morningBase64,   Base64.DEFAULT)
-        val pipe = buildPipeline(settings)
+
+        // Loading the voice model takes a moment and uses extra memory, so it is only created
+        // at all when the person has turned the feature on in Settings.
+        val speakTranslation: (String) -> Unit = if (settings.ttsEnabled) {
+            val speed = settings.ttsSpeed
+            val voice = Narrator(this).also { narrator = it }
+            val speak: (String) -> Unit = { text: String -> voice.speak(text, speed) }
+            speak
+        } else {
+            val noSpeech: (String) -> Unit = { _ -> }
+            noSpeech
+        }
+
+        val mlTranslator = HybridTranslator(this)
+        val pipe = Pipeline(
+            ocr        = MlKitOcrEngine(),
+            memory     = TranslationMemory(),
+            translator = mlTranslator,
+            scheduler  = SubtitleScheduler(1200, 5000, 65, 500),
+            roi        = if (settings.roiEnabled) Roi.SUBTITLE_DEFAULT else null,
+            gate       = if (settings.stableWait) StableTextGate(2, 1500) else null,
+            show       = { text ->
+                // This callback arrives on the ML Kit thread; must switch to main for the UI.
+                // The narrator has its own background thread, so it is called straight from here.
+                speakTranslation(text)
+                val safe = ArabicText.rtlSafe(text)
+                mainHandler.post { showSubtitle(safe) }
+            },
+            onRecognized = { lines ->
+                mainHandler.post { showOcrStatus(lines, mlTranslator) }
+            },
+        )
+        pipeline = pipe
 
         val chiaki = ChiakiSession(host, registKey, morning, settings.isPs5) { event ->
             mainHandler.post { handleEvent(event) }
@@ -143,181 +157,9 @@ class GameActivity : Activity() {
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 AppLog.i(TAG, "surface destroyed")
                 surfaceLive.set(false)
-                shutdown("surfaceDestroyed")
+                shutdown()
             }
         })
-    }
-
-    /**
-     * The HDMI path: shows one of the TV's own built-in HDMI passthrough inputs via TvView
-     * (android.media.tv — see docs/FIXES_v1.9.md for where this mechanism was confirmed from).
-     * Does not touch PS5 over the network at all, so it has nothing to do with registration or
-     * sign-in — a real, separate way to see the console's picture when Remote Play itself is
-     * blocked, not a replacement for it.
-     */
-    private fun startHdmiMode(settings: AppSettings) {
-        hdmiMode = true
-        surface.visibility = View.GONE
-        tvStatus.setText(R.string.status_hdmi_connecting)
-
-        val pipe = buildPipeline(settings)
-        var tapperStarted = false
-        var retryCount = 0
-        val maxRetries = 3
-
-        // Forward reference: the status callback below needs attemptTune, which is defined after it.
-        lateinit var attemptTune: () -> Unit
-
-        val source = HdmiSource(this) { status ->
-            mainHandler.post {
-                handleHdmiStatus(status)
-                when (status) {
-                    HdmiSource.Status.PLAYING -> {
-                        // Start capturing only once a picture is confirmed; starting right after
-                        // tune() raced the window before it had settled (PixelCopy failures).
-                        retryCount = 0
-                        if (!tapperStarted) {
-                            tapperStarted = true
-                            hdmiTapper?.start()
-                        }
-                    }
-                    HdmiSource.Status.INPUT_ERROR -> {
-                        // This TV's HDMI input ids have been seen changing between enumerations,
-                        // so a tune can fail simply because the id picked a moment ago is stale.
-                        // Re-read the live list and retry a few times with a growing delay.
-                        if (!shutDown && retryCount < maxRetries) {
-                            retryCount++
-                            AppLog.i(TAG, "HDMI input error — retry $retryCount of $maxRetries")
-                            mainHandler.postDelayed({ if (!shutDown) attemptTune() }, 800L * retryCount)
-                        } else if (!shutDown) {
-                            AppLog.e(TAG, "HDMI input error — giving up after $maxRetries retries")
-                        }
-                    }
-                    else -> {}
-                }
-            }
-        }
-        hdmiSource = source
-        (surface.parent as? FrameLayout)?.addView(
-            source.view, 0,
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-        )
-
-        val t = HdmiFrameTapper(
-            sourceView = source.view,
-            window = window,
-            intervalMs = 500L,
-            onFrame = { bitmap ->
-                sampleFrame(bitmap)
-                pipe.processFrame(bitmap, SystemClock.elapsedRealtime())
-            },
-            onFailure = { code -> AppLog.e(TAG, "HDMI frame copy failed, code=$code") },
-        )
-        hdmiTapper = t
-
-        attemptTune = {
-            // Re-read the live list on every attempt. Prefer whichever input the system currently
-            // reports as CONNECTED (only one physical HDMI port is in use), then the remembered
-            // port number, then a console-looking label.
-            val inputs = HdmiInputs.list(this)
-            val connectedPort = HdmiInputs.consolePort(this)
-            val choice = inputs.firstOrNull { it.port == connectedPort && connectedPort != 0 }
-                ?: inputs.firstOrNull { it.port == settings.hdmiPort }
-                ?: inputs.firstOrNull { HdmiInputs.looksLikeConsole(it.label) }
-            if (choice == null) {
-                AppLog.e(TAG, "no HDMI input available")
-                tvStatus.setText(R.string.status_hdmi_not_found)
-                mainHandler.postDelayed({ finish() }, 2500)
-            } else {
-                source.tune(choice.inputId)
-                HdmiInputs.remember(this, choice.inputId)
-            }
-        }
-        attemptTune()
-    }
-
-
-    private var framesSeen = 0
-    private var sampleSaved = false
-
-    /** Diagnostics only: logs brightness of the first frames and saves one as a PNG in Downloads. */
-    private fun sampleFrame(bitmap: android.graphics.Bitmap) {
-        framesSeen++
-        if (framesSeen <= 5) {
-            var sum = 0L
-            var nonBlack = 0
-            var n = 0
-            val stepX = maxOf(1, bitmap.width / 32)
-            val stepY = maxOf(1, bitmap.height / 18)
-            for (gy in 0 until 18) {
-                for (gx in 0 until 32) {
-                    val px = bitmap.getPixel(minOf(gx * stepX, bitmap.width - 1), minOf(gy * stepY, bitmap.height - 1))
-                    val r = (px shr 16) and 0xFF
-                    val g = (px shr 8) and 0xFF
-                    val b = px and 0xFF
-                    val luma = (r * 299 + g * 587 + b * 114) / 1000
-                    sum += luma
-                    n++
-                    if (luma > 16) nonBlack++
-                }
-            }
-            AppLog.i(TAG, "frame #$framesSeen: avg brightness=${sum / n}, non-black samples=$nonBlack/$n")
-        }
-        if (!sampleSaved) {
-            sampleSaved = true
-            try {
-                AppLog.i(TAG, "sample frame saved: " + LogExporter.saveBitmapToDownloads(this, bitmap))
-            } catch (e: Throwable) {
-                AppLog.e(TAG, "sample frame save failed", e)
-            }
-        }
-    }
-
-    /** Shared by both modes: OCR → translation → subtitle (and optional narration) wiring. */
-    private fun buildPipeline(settings: AppSettings): Pipeline {
-        // Loading the voice model takes a moment and uses extra memory, so it is only created
-        // at all when the person has turned the feature on in Settings.
-        val speakTranslation: (String) -> Unit = if (settings.ttsEnabled) {
-            val speed = settings.ttsSpeed
-            val voice = Narrator(this).also { narrator = it }
-            val speakFn: (String) -> Unit = { text -> voice.speak(text, speed) }
-            speakFn
-        } else {
-            val noOp: (String) -> Unit = {}
-            noOp
-        }
-
-        val mlTranslator = MlKitTranslator(this)
-        val pipe = Pipeline(
-            ocr        = MlKitOcrEngine(),
-            memory     = TranslationMemory(),
-            translator = mlTranslator,
-            scheduler  = SubtitleScheduler(1200, 5000, 65, 500),
-            roi        = if (settings.roiEnabled) Roi.SUBTITLE_DEFAULT else null,
-            gate       = if (settings.stableWait) StableTextGate(2, 1500) else null,
-            show       = { text ->
-                // This callback arrives on the ML Kit thread; must switch to main for the UI.
-                // The narrator has its own background thread, so it is called straight from here.
-                speakTranslation(text)
-                val safe = ArabicText.rtlSafe(text)
-                mainHandler.post { showSubtitle(safe) }
-            },
-            onRecognized = { lines ->
-                mainHandler.post { showOcrStatus(lines, mlTranslator) }
-            },
-        )
-        pipeline = pipe
-        return pipe
-    }
-
-    private fun handleHdmiStatus(status: HdmiSource.Status) {
-        AppLog.i(TAG, "HDMI status: $status")
-        when (status) {
-            HdmiSource.Status.PLAYING -> tvStatus.setText(R.string.status_connected_short)
-            HdmiSource.Status.CONNECTING -> tvStatus.setText(R.string.status_hdmi_connecting)
-            HdmiSource.Status.INPUT_ERROR -> tvStatus.setText(R.string.status_hdmi_input_error)
-            HdmiSource.Status.SOURCE_ERROR -> tvStatus.setText(R.string.status_hdmi_source_error)
-        }
     }
 
     // ---- UI helpers ----
@@ -367,7 +209,7 @@ class GameActivity : Activity() {
         }
     }
 
-    private fun showOcrStatus(lines: List<String>, translator: MlKitTranslator) {
+    private fun showOcrStatus(lines: List<String>, translator: HybridTranslator) {
         if (!translator.isReady) {
             tvStatus.setText(R.string.status_model_loading)
         } else if (lines.isNotEmpty()) {
@@ -420,24 +262,16 @@ class GameActivity : Activity() {
 
     // ---- Lifecycle / shutdown ----
 
-    private fun shutdown(reason: String = "unknown") {
+    private fun shutdown() {
         if (shutDown) return
         shutDown = true
-        AppLog.i(TAG, "shutdown() reason=$reason")
+        AppLog.i(TAG, "shutdown()")
 
-        val t = tapper;      tapper = null
-        val s = session;     session = null
-        val p = pipeline;    pipeline = null
-        val n = narrator;    narrator = null
-        val ht = hdmiTapper; hdmiTapper = null
-        val hs = hdmiSource; hdmiSource = null
+        val t = tapper;    tapper = null
+        val s = session;   session = null
+        val p = pipeline;  pipeline = null
+        val n = narrator;  narrator = null
         mainHandler.removeCallbacksAndMessages(null)
-
-        // TvView is a real Android View: its reset()/tune() must run on the thread that created
-        // it (main), unlike the plain JNI calls below — so this one call stays here, on
-        // whatever thread called shutdown() (always main, per this Activity's lifecycle
-        // methods), instead of moving to the background thread with the rest.
-        try { hs?.close() } catch (e: Throwable) { AppLog.e(TAG, "hdmiSource.close() threw", e) }
 
         // tapper.stop() and session.stop() each wait briefly (up to a few seconds combined)
         // for in-flight native/JNI work to settle before this Activity's resources are freed.
@@ -449,50 +283,19 @@ class GameActivity : Activity() {
         Thread({
             try { t?.stop() } catch (e: Throwable) { AppLog.e(TAG, "tapper.stop() threw", e) }
             try { s?.stop() } catch (e: Throwable) { AppLog.e(TAG, "session.stop() threw", e) }
-            try { ht?.stop() } catch (e: Throwable) { AppLog.e(TAG, "hdmiTapper.stop() threw", e) }
             try { p?.close() } catch (e: Throwable) { AppLog.e(TAG, "pipeline.close() threw", e) }
             try { n?.close() } catch (e: Throwable) { AppLog.e(TAG, "narrator.close() threw", e) }
         }, "GameShutdown").also { it.isDaemon = true }.start()
     }
 
-    override fun onPause() {
-        AppLog.i(TAG, "onPause")
-        super.onPause()
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        AppLog.i(TAG, "window focus=$hasFocus")
-        super.onWindowFocusChanged(hasFocus)
-    }
-
     override fun onStop() {
-        if (hdmiMode && !isFinishing) {
-            // HDMI mode: tuning the TV's own input can make this screen briefly stop being
-            // visible. Pause the picture and keep the session alive instead of shutting it down,
-            // so it is not torn down and rebuilt each time the TV switches input.
-            AppLog.i(TAG, "onStop in HDMI mode — pausing, keeping session")
-            hdmiPaused = true
-            hdmiSource?.pause()
-            super.onStop()
-            return
-        }
-        AppLog.i(TAG, "onStop (finishing=$isFinishing)")
-        shutdown("onStop")
+        shutdown()
         if (!isFinishing) finish()
         super.onStop()
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (hdmiMode && hdmiPaused) {
-            hdmiPaused = false
-            AppLog.i(TAG, "resumed in HDMI mode")
-            hdmiSource?.resume()
-        }
-    }
-
     override fun onDestroy() {
-        shutdown("onDestroy")
+        shutdown()
         super.onDestroy()
     }
 
