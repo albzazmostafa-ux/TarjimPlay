@@ -71,4 +71,5 @@
     <string name="section_tts">نطق الترجمة بالصوت</string>
     <string name="set_tts_enabled">قراءة الترجمة صوتياً</string>
     <string name="set_tts_speed">سرعة النطق (%)</string>
+    <string name="set_forward_remote">إرسال أزرار الريموت إلى PS5 كيد تحكم</string>
 </resources>

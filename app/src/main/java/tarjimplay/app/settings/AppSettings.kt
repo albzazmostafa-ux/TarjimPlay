@@ -87,4 +87,10 @@ class AppSettings(context: Context) {
     var ttsSpeed: Float
         get() = prefs.getFloat("tts_speed", 1.0f)
         set(v) = prefs.edit().putFloat("tts_speed", v).apply()
+
+    /** Send TV-remote buttons to the PS5 as controller input. Off by default: the remote then stays
+     *  a TV remote. Physical game controllers (gamepads) are always forwarded. */
+    var forwardRemoteKeys: Boolean
+        get() = prefs.getBoolean("forward_remote_keys", false)
+        set(v) = prefs.edit().putBoolean("forward_remote_keys", v).apply()
 }

@@ -73,6 +73,31 @@ class GameActivity : Activity() {
     // and ChiakiSession while the first pair kept running unreferenced and unstoppable.
     private val surfaceLive = AtomicBoolean(false)
 
+    /**
+     * Shows the Remote Play picture at 16:9 ("Fit") inside the screen, letterboxed with black bars
+     * where needed, instead of stretching it to fill the whole display. Re-applied when the parent
+     * size changes so it stays correct after the first layout pass.
+     */
+    private fun fitSurface16x9() {
+        val parent = surface.parent as? android.widget.FrameLayout ?: return
+        val apply = {
+            val pw = parent.width
+            val ph = parent.height
+            if (pw > 0 && ph > 0) {
+                val w: Int
+                val h: Int
+                if (pw * 9 > ph * 16) { h = ph; w = ph * 16 / 9 } else { w = pw; h = pw * 9 / 16 }
+                val lp = surface.layoutParams as? android.widget.FrameLayout.LayoutParams
+                if (lp == null || lp.width != w || lp.height != h) {
+                    surface.layoutParams = android.widget.FrameLayout.LayoutParams(w, h, Gravity.CENTER)
+                }
+            }
+        }
+        parent.setBackgroundColor(android.graphics.Color.BLACK)
+        parent.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> apply() }
+        parent.post { apply() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_game)
@@ -135,6 +160,7 @@ class GameActivity : Activity() {
         AppLog.i(TAG, "session created for host=$host")
         tvStatus.setText(R.string.status_game_connecting)
 
+        fitSurface16x9()
         surface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
                 if (!surfaceLive.compareAndSet(false, true)) {
@@ -227,6 +253,11 @@ class GameActivity : Activity() {
     // ---- Controller input ----
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // TV-remote buttons are not game input unless the person chose that in Settings; otherwise
+        // the remote would silently act as a PS5 controller while the subtitles are shown.
+        val fromGamepad = (event.source and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD ||
+            (event.source and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK
+        if (!fromGamepad && !AppSettings(this).forwardRemoteKeys) return super.dispatchKeyEvent(event)
         val mask  = KEY_MAP[event.keyCode]
         val isL2  = event.keyCode == KeyEvent.KEYCODE_BUTTON_L2
         val isR2  = event.keyCode == KeyEvent.KEYCODE_BUTTON_R2

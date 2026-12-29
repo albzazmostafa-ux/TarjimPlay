@@ -76,6 +76,8 @@ class SettingsActivity : Activity() {
             { settings.stableWait }, { settings.stableWait = it })
         addToggle(root, R.string.set_roi,
             { settings.roiEnabled }, { settings.roiEnabled = it })
+        addToggle(root, R.string.set_forward_remote,
+            { settings.forwardRemoteKeys }, { settings.forwardRemoteKeys = it })
 
         root.addView(TextView(this).apply {
             text = getString(R.string.section_tts)
